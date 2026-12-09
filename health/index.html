@@ -29,7 +29,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,Bl
 .profile-chip{border:0;border-radius:999px;padding:10px 14px;background:#eeeaf4;white-space:nowrap;font-size:16px}
 .profile-chip.active{outline:2px solid var(--purple);font-weight:800}
 .month{display:flex;justify-content:center;align-items:center;gap:14px;margin:6px 0 14px}
-.month button,.ghost{border:0;background:transparent}
+.month button,.mini{min-width:40px;height:40px;padding:0 10px;font-size:22px;line-height:1;border-radius:12px}
+.ghost{border:0;background:transparent}
 .month button{font-size:26px}
 .month strong{min-width:220px;text-align:center;text-transform:capitalize}
 .task{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
@@ -190,7 +191,7 @@ function nav(){
   return h+'</nav>';
 }
 function topBar(){
-  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.2.0</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
+  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.2.1</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
 }
 function profileStrip(){
   if(!db.settings.profiles.length)return '';
