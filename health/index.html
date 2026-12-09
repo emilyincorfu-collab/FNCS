@@ -64,126 +64,234 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,Bl
 <div id="app"><div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1f2333;background:#f7f5fb"><div style="background:white;padding:28px;border-radius:24px;box-shadow:0 12px 30px rgba(67,50,91,.08);text-align:center"><div style="font-size:28px;font-weight:800">My Health</div><div style="margin-top:8px;color:#7b7f8e">Φόρτωση…</div></div></div></div>
 <input id="importFile" type="file" accept=".json,application/json" hidden>
 <script>
-window.onerror=function(message,source,line,col,error){
+window.onerror=function(message,source,line){
   var app=document.getElementById('app');
-  if(app)app.innerHTML='<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;background:#f7f5fb;color:#1f2333"><div style="max-width:520px;background:white;padding:24px;border-radius:22px"><b style="font-size:22px">My Health</b><p>Παρουσιάστηκε σφάλμα φόρτωσης.</p><div style="font-size:14px;color:#7b7f8e;word-break:break-word">'+String(message)+' · γραμμή '+line+'</div></div></div>';
+  if(app){
+    app.innerHTML='<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;background:#f7f5fb;color:#1f2333"><div style="max-width:520px;background:white;padding:24px;border-radius:22px"><b style="font-size:22px">My Health</b><p>Παρουσιάστηκε σφάλμα φόρτωσης.</p><div style="font-size:14px;color:#7b7f8e;word-break:break-word">'+String(message)+' · γραμμή '+line+'</div></div></div>';
+  }
 };
-const VAULT_KEY='myhealth_secure_v1';
-const enc=new TextEncoder(),dec=new TextDecoder();
-let sessionKey=null,sessionSalt=null,db=null,unlocked=false;
-let view='home',activeProfile=null,year=new Date().getFullYear(),month=new Date(new Date().getFullYear(),new Date().getMonth(),1),editId=null;
-const $=s=>document.querySelector(s),qsa=s=>Array.prototype.slice.call(document.querySelectorAll(s));
-function on(sel,event,fn){var el=$(sel);if(el)el.addEventListener(event,fn)}
-const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
-const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+''+Math.random();
-const localToday=()=>{let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-const ym=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
-const monthLabel=()=>new Intl.DateTimeFormat('el-GR',{month:'long',year:'numeric'}).format(month);
-const colors=['pink','blue','green','lilac'];
-const DEFAULT={settings:{profiles:[],activeProfile:null},tasks:[],records:[],meds:[],measurements:[]};
 
-function b64(bytes){let s='';bytes.forEach(b=>s+=String.fromCharCode(b));return btoa(s)}
-function unb64(s){let x=atob(s),a=new Uint8Array(x.length);for(let i=0;i<x.length;i++)a[i]=x.charCodeAt(i);return a}
-async function derive(pin,salt){let base=await crypto.subtle.importKey('raw',enc.encode(pin),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function writeVault(key,salt){let iv=crypto.getRandomValues(new Uint8Array(12));let payload=enc.encode(JSON.stringify(db));let cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,payload);localStorage.setItem(VAULT_KEY,JSON.stringify({v:1,salt:b64(salt),iv:b64(iv),data:b64(new Uint8Array(cipher))}))}
-async function save(){await writeVault(sessionKey,sessionSalt)}
-async function createVault(pin){sessionSalt=crypto.getRandomValues(new Uint8Array(16));sessionKey=await derive(pin,sessionSalt);db=JSON.parse(JSON.stringify(DEFAULT));await save()}
-async function unlockVault(pin){let raw=localStorage.getItem(VAULT_KEY);if(!raw)return false;try{let v=JSON.parse(raw),salt=unb64(v.salt),iv=unb64(v.iv),cipher=unb64(v.data),key=await derive(pin,salt),plain=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,cipher);db=JSON.parse(dec.decode(plain));sessionKey=key;sessionSalt=salt;normalize();await save();return true}catch{return false}}
-function normalize(){if(!db.settings)db.settings={profiles:[],activeProfile:null};
-if(!db.settings.profiles)db.settings.profiles=[];
-if(!db.tasks)db.tasks=[];
-if(!db.records)db.records=[];
-if(!db.meds)db.meds=[];
-if(!db.measurements)db.measurements=[];activeProfile=db.settings.activeProfile||(db.settings.profiles[0]?db.settings.profiles[0].id:null)||null}
-function currentProfile(){return db.settings.profiles.find(p=>p.id===activeProfile)||null}
-function profileColor(id){var p=db.settings.profiles.find(function(x){return x.id===id});return p?p.color:'lilac'}
-function profileName(id){var p=db.settings.profiles.find(function(x){return x.id===id});return p?p.name:'Προφίλ'}
-function nav(){return '<nav class="nav">'+[['home','⌂','Αρχική'],['plan','▣','Πλάνο Έτους'],['history','♧','Ιστορικό'],['measurements','▥','Μετρήσεις'],['meds','◒','Φάρμακα']].map(x=>'<button data-nav="'+x[0]+'" class="'+(view===x[0]?'active':'')+'"><div>'+x[1]+'</div>'+x[2]+'</button>').join('')+'</nav>'}
-function top(){return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.1.2</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>'}
+var VAULT_KEY='myhealth_secure_v1';
+var sessionKey=null,sessionSalt=null,db=null,unlocked=false;
+var view='home',activeProfile=null,year=(new Date()).getFullYear(),month=new Date((new Date()).getFullYear(),(new Date()).getMonth(),1);
+
+var DEFAULT={settings:{profiles:[],activeProfile:null},tasks:[],records:[],meds:[],measurements:[]};
+var enc=new TextEncoder(),dec=new TextDecoder();
+
+function qs(s){return document.querySelector(s)}
+function qsa(s){return Array.prototype.slice.call(document.querySelectorAll(s))}
+function on(sel,event,fn){var el=qs(sel);if(el)el.addEventListener(event,fn)}
+function esc(s){
+  s=String(s==null?'':s);
+  return s.replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]});
+}
+function uid(){return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+String(Math.random())}
+function localToday(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function ym(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+function monthLabel(){return new Intl.DateTimeFormat('el-GR',{month:'long',year:'numeric'}).format(month)}
+function clone(obj){return JSON.parse(JSON.stringify(obj))}
+function b64(bytes){var s='',i;for(i=0;i<bytes.length;i++)s+=String.fromCharCode(bytes[i]);return btoa(s)}
+function unb64(s){var x=atob(s),a=new Uint8Array(x.length),i;for(i=0;i<x.length;i++)a[i]=x.charCodeAt(i);return a}
+function formToObject(form){var fd=new FormData(form),o={};fd.forEach(function(v,k){o[k]=v});return o}
+
+function derive(pin,salt){
+  return crypto.subtle.importKey('raw',enc.encode(pin),'PBKDF2',false,['deriveKey']).then(function(base){
+    return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  });
+}
+function writeVault(key,salt){
+  var iv=crypto.getRandomValues(new Uint8Array(12));
+  var payload=enc.encode(JSON.stringify(db));
+  return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,payload).then(function(cipher){
+    localStorage.setItem(VAULT_KEY,JSON.stringify({v:1,salt:b64(salt),iv:b64(iv),data:b64(new Uint8Array(cipher))}));
+  });
+}
+function save(){return writeVault(sessionKey,sessionSalt)}
+function createVault(pin){
+  sessionSalt=crypto.getRandomValues(new Uint8Array(16));
+  return derive(pin,sessionSalt).then(function(key){
+    sessionKey=key;db=clone(DEFAULT);normalize();return save();
+  });
+}
+function unlockVault(pin){
+  var raw=localStorage.getItem(VAULT_KEY);
+  if(!raw)return Promise.resolve(false);
+  try{
+    var v=JSON.parse(raw),salt=unb64(v.salt),iv=unb64(v.iv),cipher=unb64(v.data);
+    return derive(pin,salt).then(function(key){
+      return crypto.subtle.decrypt({name:'AES-GCM',iv:iv},key,cipher).then(function(plain){
+        db=JSON.parse(dec.decode(plain));sessionKey=key;sessionSalt=salt;normalize();return save().then(function(){return true});
+      });
+    }).catch(function(){return false});
+  }catch(e){return Promise.resolve(false)}
+}
+function normalize(){
+  if(!db.settings)db.settings={profiles:[],activeProfile:null};
+  if(!db.settings.profiles)db.settings.profiles=[];
+  if(!db.tasks)db.tasks=[];
+  if(!db.records)db.records=[];
+  if(!db.meds)db.meds=[];
+  if(!db.measurements)db.measurements=[];
+  activeProfile=db.settings.activeProfile||(db.settings.profiles[0]?db.settings.profiles[0].id:null)||null;
+}
+function profileById(id){
+  var i,p;
+  for(i=0;i<db.settings.profiles.length;i++){p=db.settings.profiles[i];if(p.id===id)return p}
+  return null;
+}
+function profileColor(id){var p=profileById(id);return p?p.color:'lilac'}
+function profileName(id){var p=profileById(id);return p?p.name:'Προφίλ'}
+
+function nav(){
+  var items=[['home','⌂','Αρχική'],['plan','▣','Πλάνο Έτους'],['history','♧','Ιστορικό'],['measurements','▥','Μετρήσεις'],['meds','◒','Φάρμακα']];
+  var h='<nav class="nav">',i,x;
+  for(i=0;i<items.length;i++){x=items[i];h+='<button data-nav="'+x[0]+'" class="'+(view===x[0]?'active':'')+'"><div>'+x[1]+'</div>'+x[2]+'</button>'}
+  return h+'</nav>';
+}
+function top(){
+  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.1.3</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
+}
 function profileStrip(){
- if(!db.settings.profiles.length)return '';
- return '<div class="profile-strip">'+db.settings.profiles.map(p=>'<button class="profile-chip '+p.color+' '+(p.id===activeProfile?'active':'')+'" data-profile="'+p.id+'">'+esc(p.name)+'</button>').join('')+'</div>'
+  if(!db.settings.profiles.length)return '';
+  var h='<div class="profile-strip">',i,p;
+  for(i=0;i<db.settings.profiles.length;i++){p=db.settings.profiles[i];h+='<button class="profile-chip '+p.color+' '+(p.id===activeProfile?'active':'')+'" data-profile="'+p.id+'">'+esc(p.name)+'</button>'}
+  return h+'</div>';
 }
 function mnav(){return '<div class="month"><button id="prev">‹</button><strong>'+esc(monthLabel())+'</strong><button id="next">›</button></div>'}
-function tasksForMonth(){let key=ym(month);return db.tasks.filter(t=>t.month===key)}
-function taskRow(t){return '<div class="task"><input class="check" type="checkbox" data-task-check="'+t.id+'" '+(t.done?'checked':'')+'><div><b>'+esc(t.title)+'</b><div class="small">'+esc(t.category||'')+'</div></div><span class="badge '+profileColor(t.profileId)+'">'+esc(profileName(t.profileId))+'</span></div>'}
+function tasksForMonth(){
+  var key=ym(month),out=[],i,t;
+  for(i=0;i<db.tasks.length;i++){t=db.tasks[i];if(t.month===key)out.push(t)}
+  return out;
+}
+function taskRow(t){
+  return '<div class="task"><input class="check" type="checkbox" data-task-check="'+t.id+'" '+(t.done?'checked':'')+'><div><b>'+esc(t.title)+'</b><div class="small">'+esc(t.category||'')+'</div></div><span class="badge '+profileColor(t.profileId)+'">'+esc(profileName(t.profileId))+'</span></div>';
+}
 function home(){
- let now=tasksForMonth(),next=db.tasks.filter(t=>t.month>ym(month)&&!t.done).sort((a,b)=>a.month.localeCompare(b.month)).slice(0,5);
- return profileStrip()+mnav()+
- '<div class="grid2"><section class="card"><div class="row"><span class="section-title">Αυτόν τον μήνα</span><span class="small">'+now.filter(x=>x.done).length+'/'+now.length+' ολοκληρωμένα</span></div>'+(now.length?now.map(taskRow).join(''):'<div class="empty">Δεν υπάρχουν προγραμματισμένα.</div>')+'</section>'+
- '<section class="card"><span class="section-title">Επόμενα</span>'+(next.length?next.map(t=>'<div class="task"><span></span><div><b>'+esc(t.title)+'</b><div class="small">'+esc(t.month)+'</div></div><span class="badge '+profileColor(t.profileId)+'">'+esc(profileName(t.profileId))+'</span></div>').join(''):'<div class="empty">Δεν υπάρχουν επόμενα.</div>')+'</section></div>'+
- '<section class="card"><div class="row"><span class="section-title">Γρήγορη πρόσβαση</span></div><div class="metric-grid" style="margin-top:12px"><button class="secondary" data-nav="history">Ιστορικό</button><button class="secondary" data-nav="measurements">Μετρήσεις</button><button class="secondary" data-nav="meds">Φάρμακα</button><button class="secondary" id="addTask">+ Εργασία</button></div></section>'
+  var now=tasksForMonth(),next=[],i,t,done=0,h='';
+  for(i=0;i<now.length;i++)if(now[i].done)done++;
+  for(i=0;i<db.tasks.length;i++){t=db.tasks[i];if(t.month>ym(month)&&!t.done)next.push(t)}
+  next.sort(function(a,b){return a.month.localeCompare(b.month)});next=next.slice(0,5);
+  h+=profileStrip()+mnav();
+  h+='<div class="grid2"><section class="card"><div class="row"><span class="section-title">Αυτόν τον μήνα</span><span class="small">'+done+'/'+now.length+' ολοκληρωμένα</span></div>';
+  if(now.length){for(i=0;i<now.length;i++)h+=taskRow(now[i])}else h+='<div class="empty">Δεν υπάρχουν προγραμματισμένα.</div>';
+  h+='</section><section class="card"><span class="section-title">Επόμενα</span>';
+  if(next.length){for(i=0;i<next.length;i++){t=next[i];h+='<div class="task"><span></span><div><b>'+esc(t.title)+'</b><div class="small">'+esc(t.month)+'</div></div><span class="badge '+profileColor(t.profileId)+'">'+esc(profileName(t.profileId))+'</span></div>'}}else h+='<div class="empty">Δεν υπάρχουν επόμενα.</div>';
+  h+='</section></div><section class="card"><div class="row"><span class="section-title">Γρήγορη πρόσβαση</span></div><div class="metric-grid" style="margin-top:12px"><button class="secondary" data-nav="history">Ιστορικό</button><button class="secondary" data-nav="measurements">Μετρήσεις</button><button class="secondary" data-nav="meds">Φάρμακα</button><button class="secondary" id="addTask">+ Εργασία</button></div></section>';
+  return h;
 }
 function plan(){
- let months=Array.from({length:12},(_,i)=>new Date(year,i,1));
- return profileStrip()+'<div class="row" style="justify-content:center;gap:20px;margin:6px 0 14px"><button class="ghost" id="prevYear">‹</button><b style="font-size:24px">'+year+'</b><button class="ghost" id="nextYear">›</button></div><section class="card">'+months.map(d=>{let k=ym(d),items=db.tasks.filter(t=>t.month===k),done=items.filter(t=>t.done).length;return '<div class="history-item row" data-open-month="'+k+'"><div><b>'+new Intl.DateTimeFormat('el-GR',{month:'long'}).format(d)+'</b><div class="small">'+items.map(x=>profileName(x.profileId)+': '+x.title).slice(0,2).map(esc).join(' · ')+'</div></div><b>'+done+' / '+items.length+'</b></div>'}).join('')+'</section><button class="fab" id="addTask">+ Προγραμματισμός</button>'
+  var h=profileStrip()+'<div class="row" style="justify-content:center;gap:20px;margin:6px 0 14px"><button class="ghost" id="prevYear">‹</button><b style="font-size:24px">'+year+'</b><button class="ghost" id="nextYear">›</button></div><section class="card">';
+  var i,d,k,items,j,done,names;
+  for(i=0;i<12;i++){
+    d=new Date(year,i,1);k=ym(d);items=[];done=0;names=[];
+    for(j=0;j<db.tasks.length;j++){if(db.tasks[j].month===k){items.push(db.tasks[j]);if(db.tasks[j].done)done++}}
+    for(j=0;j<items.length&&j<2;j++)names.push(profileName(items[j].profileId)+': '+items[j].title);
+    h+='<div class="history-item row" data-open-month="'+k+'"><div><b>'+new Intl.DateTimeFormat('el-GR',{month:'long'}).format(d)+'</b><div class="small">'+esc(names.join(' · '))+'</div></div><b>'+done+' / '+items.length+'</b></div>';
+  }
+  return h+'</section><button class="fab" id="addTask">+ Προγραμματισμός</button>';
 }
-function specialties(){let m={};db.records.forEach(r=>{let k=r.specialty||'Άλλο';(m[k]||(m[k]=[])).push(r)});return m}
 function history(){
- let m=specialties(),entries=Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0],'el'));
- return profileStrip()+'<section class="card"><div class="row"><span class="section-title">Ιστορικό ανά ειδικότητα</span><button class="ghost" id="addRecord">＋</button></div>'+(entries.length?entries.map(function(pair){var sp=pair[0],arr=pair[1],dates=arr.map(function(x){return x.date}).sort(),first=dates.length?dates[0].slice(0,4):'',last=dates.length?dates[dates.length-1].slice(0,4):'';return '<div class="history-item row" data-specialty="'+esc(sp)+'"><div><b>'+esc(sp)+'</b><div class="small">'+arr.length+' εγγραφές · '+esc(first)+'–'+esc(last)+'</div></div><span>›</span></div>'}).join(''):'<div class="empty">Δεν υπάρχουν ακόμη εγγραφές.</div>')+'</section><button class="fab" id="addRecord">+ Νέα εγγραφή</button>'
+  var grouped={},i,r,key,entries=[],h=profileStrip()+'<section class="card"><div class="row"><span class="section-title">Ιστορικό ανά ειδικότητα</span><button class="ghost" id="addRecord">＋</button></div>';
+  for(i=0;i<db.records.length;i++){r=db.records[i];if(activeProfile&&r.profileId!==activeProfile)continue;key=r.specialty||'Άλλο';if(!grouped[key])grouped[key]=[];grouped[key].push(r)}
+  for(key in grouped)if(Object.prototype.hasOwnProperty.call(grouped,key))entries.push([key,grouped[key]]);
+  entries.sort(function(a,b){return a[0].localeCompare(b[0],'el')});
+  if(entries.length){
+    for(i=0;i<entries.length;i++){
+      var arr=entries[i][1],dates=[],j;
+      for(j=0;j<arr.length;j++)dates.push(arr[j].date);
+      dates.sort();
+      h+='<div class="history-item row"><div><b>'+esc(entries[i][0])+'</b><div class="small">'+arr.length+' εγγραφές · '+(dates[0]?dates[0].slice(0,4):'')+'–'+(dates.length?dates[dates.length-1].slice(0,4):'')+'</div></div><span>›</span></div>';
+    }
+  }else h+='<div class="empty">Δεν υπάρχουν ακόμη εγγραφές.</div>';
+  return h+'</section><button class="fab" id="addRecord">+ Νέα εγγραφή</button>';
 }
 function measurements(){
- let list=db.measurements.filter(x=>!activeProfile||x.profileId===activeProfile).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12);
- return profileStrip()+'<section class="card"><div class="row"><span class="section-title">Μετρήσεις</span><button class="ghost" id="addMeasurement">＋</button></div><div class="metric-grid" style="margin-top:12px"><div class="metric"><b>Πίεση</b></div><div class="metric"><b>Βάρος</b></div><div class="metric"><b>Χοληστερίνη</b></div><div class="metric"><b>Σάκχαρο</b></div></div></section><section class="card">'+(list.length?list.map(x=>'<div class="history-item row"><div><b>'+esc(x.type)+'</b><div class="small">'+esc(x.date)+'</div></div><b>'+esc(x.value)+'</b></div>').join(''):'<div class="empty">Δεν υπάρχουν μετρήσεις.</div>')+'</section><button class="fab" id="addMeasurement">+ Μέτρηση</button>'
+  var list=[],i,x,h=profileStrip()+'<section class="card"><div class="row"><span class="section-title">Μετρήσεις</span><button class="ghost" id="addMeasurement">＋</button></div><div class="metric-grid" style="margin-top:12px"><div class="metric"><b>Πίεση</b></div><div class="metric"><b>Βάρος</b></div><div class="metric"><b>Χοληστερίνη</b></div><div class="metric"><b>Σάκχαρο</b></div></div></section><section class="card">';
+  for(i=0;i<db.measurements.length;i++){x=db.measurements[i];if(!activeProfile||x.profileId===activeProfile)list.push(x)}
+  list.sort(function(a,b){return b.date.localeCompare(a.date)});list=list.slice(0,12);
+  if(list.length){for(i=0;i<list.length;i++){x=list[i];h+='<div class="history-item row"><div><b>'+esc(x.type)+'</b><div class="small">'+esc(x.date)+'</div></div><b>'+esc(x.value)+'</b></div>'}}else h+='<div class="empty">Δεν υπάρχουν μετρήσεις.</div>';
+  return h+'</section><button class="fab" id="addMeasurement">+ Μέτρηση</button>';
 }
 function meds(){
- let list=db.meds.filter(x=>!activeProfile||x.profileId===activeProfile).sort((a,b)=>(b.active?1:0)-(a.active?1:0));
- return profileStrip()+'<section class="card"><div class="row"><span class="section-title">Φάρμακα</span><button class="ghost" id="addMed">＋</button></div>'+(list.length?list.map(x=>'<div class="history-item row"><div><b>'+esc(x.name)+'</b><div class="small">'+esc(x.dose||'')+(x.reason?' · '+esc(x.reason):'')+'</div></div><span class="badge '+(x.active?'green':'lilac')+'">'+(x.active?'Ενεργό':'Ολοκληρώθηκε')+'</span></div>').join(''):'<div class="empty">Δεν υπάρχουν φάρμακα.</div>')+'</section><button class="fab" id="addMed">+ Φάρμακο</button>'
+  var list=[],i,x,h=profileStrip()+'<section class="card"><div class="row"><span class="section-title">Φάρμακα</span><button class="ghost" id="addMed">＋</button></div>';
+  for(i=0;i<db.meds.length;i++){x=db.meds[i];if(!activeProfile||x.profileId===activeProfile)list.push(x)}
+  list.sort(function(a,b){return (b.active?1:0)-(a.active?1:0)});
+  if(list.length){for(i=0;i<list.length;i++){x=list[i];h+='<div class="history-item row"><div><b>'+esc(x.name)+'</b><div class="small">'+esc(x.dose||'')+(x.reason?' · '+esc(x.reason):'')+'</div></div><span class="badge '+(x.active?'green':'lilac')+'">'+(x.active?'Ενεργό':'Ολοκληρώθηκε')+'</span></div>'}}else h+='<div class="empty">Δεν υπάρχουν φάρμακα.</div>';
+  return h+'</section><button class="fab" id="addMed">+ Φάρμακο</button>';
 }
-function formHead(t){return '<div class="row" style="margin-bottom:14px"><button class="ghost" data-nav="'+(view==='recordForm'?'history':view==='taskForm'?'plan':view==='measurementForm'?'measurements':'meds')+'">‹ Πίσω</button><b>'+t+'</b><span></span></div>'}
-function selectField(label,name,opts,val){return '<div class="field"><label>'+label+'</label><select name="'+name+'">'+opts.map(o=>'<option value="'+esc(o.value)+'" '+(o.value===val?'selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select></div>'}
-function inputField(label,name,type='text',val='',req=true){return '<div class="field"><label>'+label+'</label><input name="'+name+'" type="'+type+'" value="'+esc(val)+'" '+(req?'required':'')+'></div>'}
-function profileOptions(){return db.settings.profiles.map(p=>({value:p.id,label:p.name}))}
-function taskForm(){
- return formHead('Προγραμματισμός')+'<form id="taskForm">'+selectField('Προφίλ','profileId',profileOptions(),activeProfile||'')+inputField('Τι χρειάζεται να γίνει','title')+inputField('Μήνας','month','month',ym(month))+inputField('Κατηγορία','category','text','',false)+'<button class="primary">Αποθήκευση</button></form>'
-}
-function recordForm(){
- return formHead('Νέα Εγγραφή')+'<form id="recordForm">'+selectField('Προφίλ','profileId',profileOptions(),activeProfile||'')+selectField('Τύπος','kind',[{value:'visit',label:'Εξέταση / Επίσκεψη'},{value:'treatment',label:'Θεραπεία'},{value:'other',label:'Άλλο'}],'visit')+inputField('Ειδικότητα','specialty')+inputField('Ημερομηνία','date','date',localToday())+inputField('Εξέταση / Αιτία','title')+'<div class="field"><label>Πόρισμα / Αποτέλεσμα</label><textarea name="result"></textarea></div>'+inputField('Επόμενος έλεγχος','next','month','',false)+'<div class="field"><label>Σημειώσεις</label><textarea name="notes"></textarea></div><button class="primary">Αποθήκευση</button></form>'
-}
-function measurementForm(){
- return formHead('Νέα Μέτρηση')+'<form id="measurementForm">'+selectField('Προφίλ','profileId',profileOptions(),activeProfile||'')+selectField('Τύπος','type',[{value:'Πίεση',label:'Πίεση'},{value:'Βάρος',label:'Βάρος'},{value:'Χοληστερίνη',label:'Χοληστερίνη'},{value:'Σάκχαρο',label:'Σάκχαρο'},{value:'Άλλο',label:'Άλλο'}],'Πίεση')+inputField('Ημερομηνία','date','date',localToday())+inputField('Τιμή','value')+'<button class="primary">Αποθήκευση</button></form>'
-}
-function medForm(){
- return formHead('Νέο Φάρμακο')+'<form id="medForm">'+selectField('Προφίλ','profileId',profileOptions(),activeProfile||'')+inputField('Όνομα','name')+inputField('Δόση','dose','text','',false)+inputField('Λόγος / Ένδειξη','reason','text','',false)+fieldCheck('Ενεργό','active',true)+inputField('Από','start','date','',false)+inputField('Έως','end','date','',false)+'<button class="primary">Αποθήκευση</button></form>'
-}
-function fieldCheck(label,name,checked){return '<div class="field row"><label style="margin:0">'+label+'</label><input style="width:24px;height:24px" name="'+name+'" type="checkbox" '+(checked?'checked':'')+'></div>'}
+function formHead(t,back){return '<div class="row" style="margin-bottom:14px"><button class="ghost" data-nav="'+back+'">‹ Πίσω</button><b>'+t+'</b><span></span></div>'}
+function inputField(label,name,type,val,req){if(type==null)type='text';if(val==null)val='';if(req==null)req=true;return '<div class="field"><label>'+label+'</label><input name="'+name+'" type="'+type+'" value="'+esc(val)+'" '+(req?'required':'')+'></div>'}
+function selectField(label,name,opts,val){var h='<div class="field"><label>'+label+'</label><select name="'+name+'">',i,o;for(i=0;i<opts.length;i++){o=opts[i];h+='<option value="'+esc(o.value)+'" '+(o.value===val?'selected':'')+'>'+esc(o.label)+'</option>'}return h+'</select></div>'}
+function profileOptions(){var out=[],i,p;for(i=0;i<db.settings.profiles.length;i++){p=db.settings.profiles[i];out.push({value:p.id,label:p.name})}return out}
+function taskForm(){return formHead('Προγραμματισμός','plan')+'<form id="taskForm">'+selectField('Προφίλ','profileId',profileOptions(),activeProfile||'')+inputField('Τι χρειάζεται να γίνει','title')+inputField('Μήνας','month','month',ym(month))+inputField('Κατηγορία','category','text','',false)+'<button class="primary">Αποθήκευση</button></form>'}
+function recordForm(){return formHead('Νέα Εγγραφή','history')+'<form id="recordForm">'+selectField('Προφίλ','profileId',profileOptions(),activeProfile||'')+selectField('Τύπος','kind',[{value:'visit',label:'Εξέταση / Επίσκεψη'},{value:'treatment',label:'Θεραπεία'},{value:'other',label:'Άλλο'}],'visit')+inputField('Ειδικότητα','specialty')+inputField('Ημερομηνία','date','date',localToday())+inputField('Εξέταση / Αιτία','title')+'<div class="field"><label>Πόρισμα / Αποτέλεσμα</label><textarea name="result"></textarea></div>'+inputField('Επόμενος έλεγχος','next','month','',false)+'<div class="field"><label>Σημειώσεις</label><textarea name="notes"></textarea></div><button class="primary">Αποθήκευση</button></form>'}
+function measurementForm(){return formHead('Νέα Μέτρηση','measurements')+'<form id="measurementForm">'+selectField('Προφίλ','profileId',profileOptions(),activeProfile||'')+selectField('Τύπος','type',[{value:'Πίεση',label:'Πίεση'},{value:'Βάρος',label:'Βάρος'},{value:'Χοληστερίνη',label:'Χοληστερίνη'},{value:'Σάκχαρο',label:'Σάκχαρο'},{value:'Άλλο',label:'Άλλο'}],'Πίεση')+inputField('Ημερομηνία','date','date',localToday())+inputField('Τιμή','value')+'<button class="primary">Αποθήκευση</button></form>'}
+function medForm(){return formHead('Νέο Φάρμακο','meds')+'<form id="medForm">'+selectField('Προφίλ','profileId',profileOptions(),activeProfile||'')+inputField('Όνομα','name')+inputField('Δόση','dose','text','',false)+inputField('Λόγος / Ένδειξη','reason','text','',false)+'<div class="field row"><label style="margin:0">Ενεργό</label><input style="width:24px;height:24px" name="active" type="checkbox" checked></div>'+inputField('Από','start','date','',false)+inputField('Έως','end','date','',false)+'<button class="primary">Αποθήκευση</button></form>'}
 function profiles(){
- return formHead('Προφίλ')+'<section class="card">'+(db.settings.profiles.length?db.settings.profiles.map(p=>'<div class="history-item row"><div><b>'+esc(p.name)+'</b><div class="small">'+esc(p.relation||'')+'</div></div><span class="badge '+p.color+'">'+p.color+'</span></div>').join(''):'<div class="empty">Δεν έχεις προφίλ ακόμη.</div>')+'</section><form id="profileForm" class="card"><b>Νέο προφίλ</b>'+inputField('Όνομα','name')+inputField('Σχέση / τύπος','relation','text','',false)+selectField('Χρώμα','color',[{value:'pink',label:'Απαλό ροζ'},{value:'blue',label:'Απαλό μπλε'},{value:'green',label:'Απαλό πράσινο'},{value:'lilac',label:'Απαλό λιλά'}],'pink')+'<button class="primary">Προσθήκη</button></form><section class="card"><b>Backup</b><button class="secondary" id="backup">Backup JSON</button><button class="secondary" id="restore">Restore JSON</button></section>'
+  var h=formHead('Προφίλ','home')+'<section class="card">',i,p;
+  if(db.settings.profiles.length){for(i=0;i<db.settings.profiles.length;i++){p=db.settings.profiles[i];h+='<div class="history-item row"><div><b>'+esc(p.name)+'</b><div class="small">'+esc(p.relation||'')+'</div></div><span class="badge '+p.color+'">'+p.color+'</span></div>'}}else h+='<div class="empty">Δεν έχεις προφίλ ακόμη.</div>';
+  h+='</section><form id="profileForm" class="card"><b>Νέο προφίλ</b>'+inputField('Όνομα','name')+inputField('Σχέση / τύπος','relation','text','',false)+selectField('Χρώμα','color',[{value:'pink',label:'Απαλό ροζ'},{value:'blue',label:'Απαλό μπλε'},{value:'green',label:'Απαλό πράσινο'},{value:'lilac',label:'Απαλό λιλά'}],'pink')+'<button class="primary">Προσθήκη</button></form><section class="card"><b>Backup</b><button class="secondary" id="backup">Backup JSON</button><button class="secondary" id="restore">Restore JSON</button></section>';
+  return h;
 }
 function render(){
- if(!db||!unlocked)return lock();
- if(!db.settings.profiles.length&&view!=='profiles')view='profiles';
- let content=view==='home'?home():view==='plan'?plan():view==='history'?history():view==='measurements'?measurements():view==='meds'?meds():view==='taskForm'?taskForm():view==='recordForm'?recordForm():view==='measurementForm'?measurementForm():view==='medForm'?medForm():profiles();
- $('#app').innerHTML='<main class="shell">'+top()+content+'</main>'+(['home','plan','history','measurements','meds'].includes(view)?nav():'');
- bind()
+  if(!db||!unlocked){lock();return}
+  if(!db.settings.profiles.length&&view!=='profiles')view='profiles';
+  var content='';
+  if(view==='home')content=home();
+  else if(view==='plan')content=plan();
+  else if(view==='history')content=history();
+  else if(view==='measurements')content=measurements();
+  else if(view==='meds')content=meds();
+  else if(view==='taskForm')content=taskForm();
+  else if(view==='recordForm')content=recordForm();
+  else if(view==='measurementForm')content=measurementForm();
+  else if(view==='medForm')content=medForm();
+  else content=profiles();
+  qs('#app').innerHTML='<main class="shell">'+top()+content+'</main>'+((view==='home'||view==='plan'||view==='history'||view==='measurements'||view==='meds')?nav():'');
+  bind();
 }
 function lock(){
- let exists=!!localStorage.getItem(VAULT_KEY);
- $('#app').innerHTML='<div class="lock"><div class="lockbox"><div class="brand">My Health</div><p class="small">'+(exists?'Βάλε PIN':'Πρώτη χρήση')+'</p>'+(exists?'':'<div class="notice">Διάλεξε ένα 4ψήφιο PIN. Τα δεδομένα αποθηκεύονται κρυπτογραφημένα μόνο σε αυτή τη συσκευή.</div>')+'<div class="field" style="margin-top:14px"><input id="pin" maxlength="4" inputmode="numeric" type="password" style="text-align:center;font-size:30px" placeholder="••••"></div><button class="primary" id="pinBtn">'+(exists?'Άνοιγμα':'Δημιουργία')+'</button></div></div>';
- $('#pinBtn').onclick=async()=>{let p=$('#pin').value;if(!/^[0-9]{4}$/.test(p))return alert('Το PIN πρέπει να έχει 4 ψηφία.');if(!exists){await createVault(p);unlocked=true;normalize();render()}else if(await unlockVault(p)){unlocked=true;render()}else alert('Λάθος PIN.')}
+  var exists=!!localStorage.getItem(VAULT_KEY);
+  qs('#app').innerHTML='<div class="lock"><div class="lockbox"><div class="brand">My Health</div><p class="small">'+(exists?'Βάλε PIN':'Πρώτη χρήση')+'</p>'+(exists?'':'<div class="notice">Διάλεξε ένα 4ψήφιο PIN. Τα δεδομένα αποθηκεύονται κρυπτογραφημένα μόνο σε αυτή τη συσκευή.</div>')+'<div class="field" style="margin-top:14px"><input id="pin" maxlength="4" inputmode="numeric" type="password" style="text-align:center;font-size:30px" placeholder="••••"></div><button class="primary" id="pinBtn">'+(exists?'Άνοιγμα':'Δημιουργία')+'</button></div></div>';
+  on('#pinBtn','click',function(){
+    var p=qs('#pin').value;
+    if(!/^[0-9]{4}$/.test(p)){alert('Το PIN πρέπει να έχει 4 ψηφία.');return}
+    if(!exists){createVault(p).then(function(){unlocked=true;render()})}
+    else{unlockVault(p).then(function(ok){if(ok){unlocked=true;render()}else alert('Λάθος PIN.')})}
+  });
 }
-function go(v){view=v;editId=null;render()}
+function go(v){view=v;render()}
 function bind(){
- qsa('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav));
- qsa('[data-profile]').forEach(b=>b.onclick=()=>{activeProfile=b.dataset.profile;db.settings.activeProfile=activeProfile;save().then(render)});
- qsa('[data-task-check]').forEach(el=>el.onchange=e=>{let t=db.tasks.find(x=>x.id===e.target.dataset.taskCheck);if(t){t.done=e.target.checked;save().then(render)}});
- on('#prev','click',()=>{month=new Date(month.getFullYear(),month.getMonth()-1,1);render()});
- on('#next','click',()=>{month=new Date(month.getFullYear(),month.getMonth()+1,1);render()});
- on('#prevYear','click',()=>{year--;render()});on('#nextYear','click',()=>{year++;render()});
- on('#profilesBtn','click',()=>go('profiles'));on('#lock','click',()=>{unlocked=false;render()});
- on('#addTask','click',()=>go('taskForm'));on('#addRecord','click',()=>go('recordForm'));on('#addMeasurement','click',()=>go('measurementForm'));on('#addMed','click',()=>go('medForm'));
- on('#taskForm','submit',e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));db.tasks.push({id:uid(),profileId:f.profileId,title:f.title,month:f.month,category:f.category,done:false});save().then(()=>go('plan'))});
- on('#recordForm','submit',e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));db.records.push({id:uid(),profileId:f.profileId,kind:f.kind,specialty:f.specialty,date:f.date,title:f.title,result:f.result,next:f.next,notes:f.notes});if(f.next)db.tasks.push({id:uid(),profileId:f.profileId,title:'Επανέλεγχος: '+f.title,month:f.next,category:f.specialty,done:false});save().then(()=>go('history'))});
- on('#measurementForm','submit',e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));db.measurements.push({id:uid(),profileId:f.profileId,type:f.type,date:f.date,value:f.value});save().then(()=>go('measurements'))});
- on('#medForm','submit',e=>{e.preventDefault();let f=new FormData(e.target);db.meds.push({id:uid(),profileId:f.get('profileId'),name:f.get('name'),dose:f.get('dose'),reason:f.get('reason'),active:f.get('active')==='on',start:f.get('start'),end:f.get('end')});save().then(()=>go('meds'))});
- on('#profileForm','submit',e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target)),p={id:uid(),name:f.name.trim(),relation:f.relation.trim(),color:f.color};db.settings.profiles.push(p);if(!db.settings.activeProfile){db.settings.activeProfile=p.id;activeProfile=p.id}save().then(render)});
- on('#backup','click',backup);on('#restore','click',()=>$('#importFile').click());
+  var i,els;
+  els=qsa('[data-nav]');for(i=0;i<els.length;i++)els[i].onclick=function(){go(this.getAttribute('data-nav'))};
+  els=qsa('[data-profile]');for(i=0;i<els.length;i++)els[i].onclick=function(){activeProfile=this.getAttribute('data-profile');db.settings.activeProfile=activeProfile;save().then(render)};
+  els=qsa('[data-task-check]');for(i=0;i<els.length;i++)els[i].onchange=function(){var id=this.getAttribute('data-task-check'),j;for(j=0;j<db.tasks.length;j++){if(db.tasks[j].id===id){db.tasks[j].done=this.checked;break}}save().then(render)};
+  on('#prev','click',function(){month=new Date(month.getFullYear(),month.getMonth()-1,1);render()});
+  on('#next','click',function(){month=new Date(month.getFullYear(),month.getMonth()+1,1);render()});
+  on('#prevYear','click',function(){year--;render()});on('#nextYear','click',function(){year++;render()});
+  on('#profilesBtn','click',function(){go('profiles')});on('#lock','click',function(){unlocked=false;render()});
+  on('#addTask','click',function(){go('taskForm')});on('#addRecord','click',function(){go('recordForm')});on('#addMeasurement','click',function(){go('measurementForm')});on('#addMed','click',function(){go('medForm')});
+  on('#taskForm','submit',function(e){e.preventDefault();var f=formToObject(e.target);db.tasks.push({id:uid(),profileId:f.profileId,title:f.title,month:f.month,category:f.category,done:false});save().then(function(){go('plan')})});
+  on('#recordForm','submit',function(e){e.preventDefault();var f=formToObject(e.target);db.records.push({id:uid(),profileId:f.profileId,kind:f.kind,specialty:f.specialty,date:f.date,title:f.title,result:f.result,next:f.next,notes:f.notes});if(f.next)db.tasks.push({id:uid(),profileId:f.profileId,title:'Επανέλεγχος: '+f.title,month:f.next,category:f.specialty,done:false});save().then(function(){go('history')})});
+  on('#measurementForm','submit',function(e){e.preventDefault();var f=formToObject(e.target);db.measurements.push({id:uid(),profileId:f.profileId,type:f.type,date:f.date,value:f.value});save().then(function(){go('measurements')})});
+  on('#medForm','submit',function(e){e.preventDefault();var f=formToObject(e.target);db.meds.push({id:uid(),profileId:f.profileId,name:f.name,dose:f.dose,reason:f.reason,active:!!e.target.querySelector('[name="active"]').checked,start:f.start,end:f.end});save().then(function(){go('meds')})});
+  on('#profileForm','submit',function(e){e.preventDefault();var f=formToObject(e.target),p={id:uid(),name:f.name.trim(),relation:f.relation.trim(),color:f.color};db.settings.profiles.push(p);if(!db.settings.activeProfile){db.settings.activeProfile=p.id;activeProfile=p.id}save().then(render)});
+  on('#backup','click',backup);on('#restore','click',function(){qs('#importFile').click()});
 }
-function dl(name,text,type){let a=document.createElement('a'),b=new Blob([text],{type});a.href=URL.createObjectURL(b);a.download=name;a.click()}
-function backup(){let vault=localStorage.getItem(VAULT_KEY);dl('MyHealth-backup-encrypted.json',JSON.stringify({format:'MyHealth-encrypted-v1',vault},null,2),'application/json')}
-$('#importFile').addEventListener('change',async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(x.format!=='MyHealth-encrypted-v1'||!x.vault)throw 0;JSON.parse(x.vault);localStorage.setItem(VAULT_KEY,x.vault);db=null;sessionKey=null;sessionSalt=null;unlocked=false;render()}catch{alert('Μη έγκυρο encrypted backup')}})
-if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{})}
+function dl(name,text,type){var a=document.createElement('a'),b=new Blob([text],{type:type});a.href=URL.createObjectURL(b);a.download=name;a.click()}
+function backup(){var vault=localStorage.getItem(VAULT_KEY);dl('MyHealth-backup-encrypted.json',JSON.stringify({format:'MyHealth-encrypted-v1',vault:vault},null,2),'application/json')}
+qs('#importFile').addEventListener('change',function(e){
+  var file=e.target.files[0];if(!file)return;
+  var reader=new FileReader();
+  reader.onload=function(){
+    try{
+      var x=JSON.parse(reader.result);if(x.format!=='MyHealth-encrypted-v1'||!x.vault)throw new Error('bad');
+      JSON.parse(x.vault);localStorage.setItem(VAULT_KEY,x.vault);db=null;sessionKey=null;sessionSalt=null;unlocked=false;render();
+    }catch(err){alert('Μη έγκυρο encrypted backup')}
+  };
+  reader.readAsText(file);
+});
+if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').then(function(reg){if(reg.update)reg.update()}).catch(function(){})}
 render();
 </script>
 </body></html>
