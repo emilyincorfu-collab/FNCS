@@ -1,4 +1,4 @@
-const CACHE='fncs-v0.4.0';
+const CACHE='fncs-v0.4.1';
 const STATIC=['./manifest.webmanifest','./icon.svg'];
 
 self.addEventListener('install',event=>{
