@@ -1,0 +1,4 @@
+{
+"name":"My Health","short_name":"My Health","start_url":"./","display":"standalone","background_color":"#f7f5fb","theme_color":"#7d45c8",
+"icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
