@@ -48,10 +48,63 @@ if(!db.settings.openingBalances)db.settings.openingBalances=Object.fromEntries(d
 db.settings.accounts.forEach(a=>{if(db.settings.openingBalances[a]==null)db.settings.openingBalances[a]=0});
 if(!db.settings.balanceStart)db.settings.balanceStart='2027-01-01';
 if(!db.plans)db.plans={};
+  seedPlan2027();
 let seen=new Map();
 [...db.settings.payees,...db.tx.map(t=>t.payee).filter(Boolean)].forEach(p=>{let v=String(p).trim();if(v&&!seen.has(v.toLocaleLowerCase('el')))seen.set(v.toLocaleLowerCase('el'),v)});
 db.settings.payees=[...seen.values()].sort((a,b)=>a.localeCompare(b,'el'));
 }
+
+function seedPlan2027(){
+  if(db.settings.planSeed2027)return;
+  const months=Array.from({length:12},(_,i)=>'2027-'+String(i+1).padStart(2,'0'));
+  const ensure=(m)=>{if(!db.plans[m])db.plans[m]={expenses:[],income:[]};return db.plans[m]};
+  const addExp=(m,label,amount,group)=>{if(!amount)return;let p=ensure(m);if(!p.expenses.some(x=>x.label===label&&x.group===group))p.expenses.push({id:uid(),label,amount,group,done:false})};
+  const addInc=(m,label,amount)=>{if(!amount)return;let p=ensure(m);if(!p.income.some(x=>x.label===label))p.income.push({id:uid(),label,amount,done:false})};
+
+  const addSeries=(label,vals,group)=>vals.forEach((v,i)=>addExp(months[i],label,v,group));
+
+  // Σπίτι — βάση από το περσινό cash-flow, με λογική εκτίμηση όπου ο Δεκέμβριος ήταν κενός.
+  addSeries('ΔΕΗ',[148,105,91,94,76,83,101,110,130,79,134,110],'Σπίτι');
+  addSeries('Κινητό',[8,8,8,11,16,16,15,17,17,17,16,16],'Σπίτι');
+  addSeries('Σταθερό / Internet',[0,57,0,57,0,57,0,57,0,57,0,57],'Σπίτι');
+  addSeries('ΔΕΥΑΚ',[25,0,21,0,0,24,0,0,0,23,0,0],'Σπίτι');
+  addSeries('Κοινόχρηστα',[0,0,0,25,0,0,25,0,0,25,0,0],'Σπίτι');
+
+  // Αιμίλιος
+  addSeries('Στήριξη',[250,250,200,450,200,250,250,300,250,250,200,200],'Αιμίλιος');
+  addSeries('Ρεύμα',[97,44,15,53,45,50,56,8,34,52,49,49],'Αιμίλιος');
+  addSeries('Φυσικό Αέριο',[16,45,48,26,23,15,18,16,16,16,20,20],'Αιμίλιος');
+  addSeries('ΕΥΑΘ',[0,0,0,29,0,0,0,30,0,0,0,0],'Αιμίλιος');
+
+  // Ιάσωνας — μόνο μέχρι την ολοκλήρωση της Γ΄ Λυκείου. Μετά το καλοκαίρι δεν αντιγράφονται αυτόματα τα φροντιστήρια.
+  addSeries('Καρτοκινητό',[0,15,0,15,0,15,0,0,0,0,0,0],'Ιάσωνας');
+  addSeries('ΠΡΙΣΜΑ',[130,130,130,130,130,110,0,0,0,0,0,0],'Ιάσωνας');
+  addSeries('Έκθεση',[50,50,50,50,50,0,0,0,0,0,0,0],'Ιάσωνας');
+  addSeries('Πυγμαχία',[40,40,40,40,40,0,0,0,0,0,0,0],'Ιάσωνας');
+
+  // Ετήσιες υποχρεώσεις
+  addExp('2027-01','Ασφάλεια αυτοκινήτου',234,'Ετήσια / Έκτακτα');
+  addExp('2027-03','ΕΝΦΙΑ',595,'Ετήσια / Έκτακτα');
+  addExp('2027-06','Εφορία',945,'Ετήσια / Έκτακτα');
+  addExp('2027-07','Ασφάλεια μηχανής',80,'Ετήσια / Έκτακτα');
+  addExp('2027-11','Τέλη κυκλοφορίας',185.20,'Ετήσια / Έκτακτα');
+  addExp('2027-12','ΚΤΕΟ',60,'Ετήσια / Έκτακτα');
+
+  // Προγραμματισμένα έσοδα — μόνο οι 4 κατηγορίες που κρατήσαμε.
+  months.forEach(m=>addInc(m,'Ενοίκιο',560));
+  months.forEach(m=>addInc(m,'Διατροφή',150));
+  months.forEach(m=>addInc(m,'Μισθός (Μ)',550));
+  months.forEach((m,i)=>{
+    let v=926;
+    if(i===3)v=1410;      // Απρίλιος: μισθός + πασχαλινή προσαύξηση
+    if(i===7)v=1389;      // Αύγουστος: μισθός + επίδομα αδείας
+    if(i===11)v=1852;     // Δεκέμβριος: μισθός + δώρο Χριστουγέννων
+    addInc(m,'Μισθός',v);
+  });
+
+  db.settings.planSeed2027=true;
+}
+
 async function writeVault(key,salt){let iv=crypto.getRandomValues(new Uint8Array(12));let payload=enc.encode(JSON.stringify(db));let cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,payload);localStorage.setItem(VAULT_KEY,JSON.stringify({v:1,salt:b64(salt),iv:b64(iv),data:b64(new Uint8Array(cipher))}))}
 async function save(){if(!sessionKey||!sessionSalt)throw new Error('Vault locked');await writeVault(sessionKey,sessionSalt)}
 async function createVault(pin){sessionSalt=crypto.getRandomValues(new Uint8Array(16));sessionKey=await derive(pin,sessionSalt);db=structuredClone(DEFAULT);normalizeDB();await save()}
@@ -80,7 +133,7 @@ function expense(){let e=edit?db.tx.find(x=>x.id===edit):null,cats=Object.keys(d
 function incomeForm(){let e=edit?db.tx.find(x=>x.id===edit):null;return formHead(e?'Επεξεργασία εσόδου':'Έσοδο')+'<form id="incomeForm">'+fieldPair(field('Ποσό','amount','text',e?.amount||''),field('Ημερομηνία','date','date',e?.date||localToday()))+select('Λογαριασμός','account',db.settings.accounts,e?.account||db.settings.accounts[0])+select('Κατηγορία','incomeCategory',db.settings.income,e?.incomeCategory||db.settings.income[0])+'<div class="field"><label>Σημείωση</label><textarea name="note">'+esc(e?.note||'')+'</textarea></div><button class="primary">Αποθήκευση</button>'+(e?'<button class="danger" id="deleteBtn" type="button">Διαγραφή</button>':'')+'</form>'}
 function transferForm(){let e=edit?db.tx.find(x=>x.id===edit):null;return formHead(e?'Επεξεργασία μεταφοράς':'Μεταφορά')+'<form id="transferForm">'+fieldPair(field('Ποσό','amount','text',e?.amount||''),field('Ημερομηνία','date','date',e?.date||localToday()))+select('Από','from',db.settings.accounts,e?.from||db.settings.accounts[0])+select('Προς','to',db.settings.accounts,e?.to||'Savings')+'<button class="primary">Αποθήκευση</button>'+(e?'<button class="danger" id="deleteBtn" type="button">Διαγραφή</button>':'')+'</form>'}
 function settings(){return '<section class="card"><b>Budget</b><div class="field" style="margin-top:12px"><input id="budget" inputmode="decimal" value="'+db.settings.budget+'"></div></section><section class="card"><div class="row"><b>Αρχικά υπόλοιπα Accounts</b><span class="small">από 1/1/27</span></div>'+db.settings.accounts.map(a=>'<div class="field" style="margin-top:10px"><label>'+esc(a)+'</label><input class="opening-balance" data-account="'+esc(a)+'" inputmode="decimal" value="'+esc(db.settings.openingBalances[a]||0)+'"></div>').join('')+'</section><section class="card"><b>Backup & Export</b><button class="secondary" id="csv">Export CSV</button><button class="secondary" id="backup">Backup JSON</button><button class="secondary" id="restore">Restore JSON</button></section><section class="card"><b>PIN</b><button class="secondary" id="changePin">Αλλαγή PIN</button></section>'}
-function render(){if(!db||!unlocked)return lock();let content=view==='home'?home():view==='transactions'?transactions():view==='plan'?plan():view==='reports'?reports():view==='settings'?settings():view==='expense'?expense():view==='income'?incomeForm():transferForm();$('#app').innerHTML='<main class="shell"><div class="top"><div class="brand">FNCS</div><div class="small" style="margin-left:8px">v0.4.0</div><button class="ghost" id="lock">🔒</button></div>'+content+'</main>'+(['home','transactions','plan','reports','settings'].includes(view)?nav():'')+(view==='home'?'<button class="fab expense-action" id="expenseBtn">+ Έξοδο</button>':'');bind()}
+function render(){if(!db||!unlocked)return lock();let content=view==='home'?home():view==='transactions'?transactions():view==='plan'?plan():view==='reports'?reports():view==='settings'?settings():view==='expense'?expense():view==='income'?incomeForm():transferForm();$('#app').innerHTML='<main class="shell"><div class="top"><div class="brand">FNCS</div><div class="small" style="margin-left:8px">v0.4.1</div><button class="ghost" id="lock">🔒</button></div>'+content+'</main>'+(['home','transactions','plan','reports','settings'].includes(view)?nav():'')+(view==='home'?'<button class="fab expense-action" id="expenseBtn">+ Έξοδο</button>':'');bind()}
 function lock(){let exists=!!localStorage.getItem(VAULT_KEY);$('#app').innerHTML='<div class="lock"><div class="lockbox"><div class="brand">FNCS</div><p class="small">'+(exists?'Βάλε PIN':'Πρώτη χρήση')+'</p>'+(exists?'':'<div class="notice">Διάλεξε ένα 4ψήφιο PIN. Το FNCS θα κρυπτογραφήσει τα δεδομένα αυτής της συσκευής.</div>')+'<div class="field" style="margin-top:12px"><input id="pin" maxlength="4" inputmode="numeric" type="password" class="amount" placeholder="••••"></div><button class="primary" id="pinBtn">'+(exists?'Άνοιγμα':'Δημιουργία')+'</button></div></div>';$('#pinBtn').onclick=async()=>{let p=$('#pin').value;if(!/^[0-9]{4}$/.test(p))return alert('Το PIN πρέπει να έχει 4 ψηφία.');$('#pinBtn').disabled=true;if(!exists){await createVault(p);unlocked=true;render()}else if(await unlockVault(p)){unlocked=true;render()}else{$('#pinBtn').disabled=false;alert('Λάθος PIN.')}}}function go(v){view=v;edit=null;render()}function localToday(){let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}function parse(v){return Number(String(v).replace(',','.'))||0}
 function bind(){qsa('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav));$('#prev')?.addEventListener('click',()=>{month=new Date(month.getFullYear(),month.getMonth()-1,1);render()});$('#next')?.addEventListener('click',()=>{month=new Date(month.getFullYear(),month.getMonth()+1,1);render()});$('#expenseBtn')?.addEventListener('click',()=>go('expense'));$('#incomeBtn')?.addEventListener('click',()=>go('income'));$('#transferBtn')?.addEventListener('click',()=>go('transfer'));$('#lock')?.addEventListener('click',()=>{unlocked=false;render()});qsa('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render()});$('#searchBox')?.addEventListener('change',e=>{search=e.target.value;render()});qsa('[data-edit]').forEach(e=>e.onclick=()=>{let t=db.tx.find(x=>x.id===e.dataset.edit);edit=t.id;view=t.kind==='expense'?'expense':t.kind==='income'?'income':'transfer';render()});$('select[name="category"]')?.addEventListener('change',e=>{let arr=db.settings.categories[e.target.value],s=$('select[name="subcategory"]');s.innerHTML=arr.map(x=>'<option>'+esc(x[0])+'</option>').join('');$('select[name="type"]').value=arr[0][1]});$('#expenseForm')?.addEventListener('submit',e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target)),tx={id:edit||uid(),kind:'expense',amount:parse(f.amount),date:f.date,account:f.account,category:f.category,subcategory:f.subcategory,payee:canonicalPayee(f.payee),type:f.type,note:f.note};upsert(tx);save().then(()=>go('home'))});$('#incomeForm')?.addEventListener('submit',e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));upsert({id:edit||uid(),kind:'income',amount:parse(f.amount),date:f.date,account:f.account,incomeCategory:f.incomeCategory,note:f.note});save().then(()=>go('home'))});$('#transferForm')?.addEventListener('submit',e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));upsert({id:edit||uid(),kind:'transfer',amount:parse(f.amount),date:f.date,from:f.from,to:f.to});save().then(()=>go('home'))});$('#deleteBtn')?.addEventListener('click',()=>{if(confirm('Να διαγραφεί;')){db.tx=db.tx.filter(x=>x.id!==edit);save().then(()=>go('transactions'))}});$('#budget')?.addEventListener('change',e=>{db.settings.budget=parse(e.target.value);save()});qsa('.opening-balance').forEach(el=>el.addEventListener('change',e=>{db.settings.openingBalances[e.target.dataset.account]=parse(e.target.value);save()}));$('#addPlanExpense')?.addEventListener('click',()=>addPlan('expense'));$('#addPlanIncome')?.addEventListener('click',()=>addPlan('income'));qsa('[data-plan-check]').forEach(el=>el.addEventListener('change',e=>{let p=planForMonth(),arr=e.target.dataset.planKind==='expense'?p.expenses:p.income,item=arr.find(x=>x.id===e.target.dataset.planCheck);if(item){item.done=e.target.checked;save().then(render)}}));$('#csv')?.addEventListener('click',csv);$('#backup')?.addEventListener('click',backup);$('#restore')?.addEventListener('click',()=>$('#importFile').click());$('#changePin')?.addEventListener('click',()=>{let p=prompt('Νέο 4ψήφιο PIN');if(/^\d{4}$/.test(p)){changeVaultPin(p).then(()=>alert('Το PIN άλλαξε και το vault κρυπτογραφήθηκε ξανά.'))}})}
 function upsert(t){let i=db.tx.findIndex(x=>x.id===t.id);if(i>=0)db.tx[i]=t;else db.tx.push(t)}function dl(name,text,type){let a=document.createElement('a'),b=new Blob([text],{type});a.href=URL.createObjectURL(b);a.download=name;a.click()}function csv(){let h=['kind','date','amount','account','category','subcategory','payee','type','incomeCategory','from','to','note'];dl('FNCS.csv','\ufeff'+h.join(',')+'\n'+db.tx.map(t=>h.map(k=>'"'+String(t[k]??'').replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')}function backup(){let vault=localStorage.getItem(VAULT_KEY);dl('FNCS-backup-encrypted.json',JSON.stringify({format:'FNCS-encrypted-v1',vault},null,2),'application/json')}$('#importFile').addEventListener('change',async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(x.format!=='FNCS-encrypted-v1'||!x.vault)throw 0;JSON.parse(x.vault);localStorage.setItem(VAULT_KEY,x.vault);db=null;sessionKey=null;sessionSalt=null;unlocked=false;render()}catch{alert('Μη έγκυρο encrypted backup')}})
