@@ -150,7 +150,7 @@ function profileName(id){var p=profileById(id);return p?p.name:'Προφίλ'}
   return h+'</nav>';
 }
 function top(){
-  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.1.7</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
+  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.1.8</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
 }
 function profileStrip(){
   if(!db.settings.profiles.length)return '';
@@ -254,12 +254,32 @@ function profiles(){
 }
 function lock(){
   var exists=!!localStorage.getItem(VAULT_KEY);
-  qs('#app').innerHTML='<div class="lock"><div class="lockbox"><div class="brand">My Health</div><p class="small">'+(exists?'Βάλε PIN':'Πρώτη χρήση')+'</p>'+(exists?'':'<div class="notice">Διάλεξε ένα 4ψήφιο PIN. Τα δεδομένα αποθηκεύονται κρυπτογραφημένα μόνο σε αυτή τη συσκευή.</div>')+'<div class="field" style="margin-top:14px"><input id="pin" maxlength="4" inputmode="numeric" type="password" style="text-align:center;font-size:30px" placeholder="••••"></div><button class="primary" id="pinBtn">'+(exists?'Άνοιγμα':'Δημιουργία')+'</button></div></div>';
+  qs('#app').innerHTML='<div class="lock"><div class="lockbox"><div class="brand">My Health</div><p class="small">'+(exists?'Βάλε PIN':'Πρώτη χρήση')+'</p>'+(exists?'':'<div class="notice">Διάλεξε ένα 4ψήφιο PIN. Τα δεδομένα αποθηκεύονται κρυπτογραφημένα μόνο σε αυτή τη συσκευή.</div>')+'<div class="field" style="margin-top:14px"><input id="pin" maxlength="4" inputmode="numeric" type="password" style="text-align:center;font-size:30px" placeholder="••••"></div><button class="primary" id="pinBtn" type="button">'+(exists?'Άνοιγμα':'Δημιουργία')+'</button><div id="pinStatus" class="small" style="margin-top:12px;min-height:20px"></div></div></div>';
   on('#pinBtn','click',function(){
     var p=qs('#pin').value;
-    if(!/^[0-9]{4}$/.test(p)){alert('Το PIN πρέπει να έχει 4 ψηφία.');return}
-    if(!exists){createVault(p).then(function(){unlocked=true;render()})}
-    else{unlockVault(p).then(function(ok){if(ok){unlocked=true;render()}else alert('Λάθος PIN.')})}
+    var btn=qs('#pinBtn');
+    var status=qs('#pinStatus');
+    if(!/^[0-9]{4}$/.test(p)){status.textContent='Το PIN πρέπει να έχει 4 ψηφία.';return}
+    btn.disabled=true;
+    status.textContent=exists?'Άνοιγμα ασφαλούς χώρου…':'Δημιουργία ασφαλούς χώρου…';
+    if(!exists){
+      createVault(p).then(function(){
+        status.textContent='Έτοιμο.';
+        unlocked=true;
+        render();
+      }).catch(function(err){
+        btn.disabled=false;
+        status.textContent='Σφάλμα: '+String(err&&err.message?err.message:err);
+      });
+    }else{
+      unlockVault(p).then(function(ok){
+        if(ok){unlocked=true;render()}
+        else{btn.disabled=false;status.textContent='Λάθος PIN ή αδυναμία αποκρυπτογράφησης.'}
+      }).catch(function(err){
+        btn.disabled=false;
+        status.textContent='Σφάλμα: '+String(err&&err.message?err.message:err);
+      });
+    }
   });
 }
 function go(v){view=v;render()}
