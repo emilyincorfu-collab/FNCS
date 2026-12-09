@@ -149,8 +149,8 @@ function profileName(id){var p=profileById(id);return p?p.name:'Προφίλ'}
   for(i=0;i<items.length;i++){x=items[i];h+='<button data-nav="'+x[0]+'" class="'+(view===x[0]?'active':'')+'"><div>'+x[1]+'</div>'+x[2]+'</button>'}
   return h+'</nav>';
 }
-function top(){
-  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.1.8</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
+function topBar(){
+  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.1.9</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
 }
 function profileStrip(){
   if(!db.settings.profiles.length)return '';
@@ -191,7 +191,7 @@ function plan(){
   }
   return h+'</section><button class="fab" id="addTask">+ Προγραμματισμός</button>';
 }
-function history(){
+function historyView(){
   var grouped={},i,r,key,entries=[],h=profileStrip()+'<section class="card"><div class="row"><span class="section-title">Ιστορικό ανά ειδικότητα</span><button class="ghost" id="addRecord">＋</button></div>';
   for(i=0;i<db.records.length;i++){r=db.records[i];if(activeProfile&&r.profileId!==activeProfile)continue;key=r.specialty||'Άλλο';if(!grouped[key])grouped[key]=[];grouped[key].push(r)}
   for(key in grouped)if(Object.prototype.hasOwnProperty.call(grouped,key))entries.push([key,grouped[key]]);
@@ -241,7 +241,7 @@ function profiles(){
   var content='';
   if(view==='home')content=home();
   else if(view==='plan')content=plan();
-  else if(view==='history')content=history();
+  else if(view==='history')content=historyView();
   else if(view==='measurements')content=measurements();
   else if(view==='meds')content=meds();
   else if(view==='taskForm')content=taskForm();
@@ -249,7 +249,7 @@ function profiles(){
   else if(view==='measurementForm')content=measurementForm();
   else if(view==='medForm')content=medForm();
   else content=profiles();
-  qs('#app').innerHTML='<main class="shell">'+top()+content+'</main>'+((view==='home'||view==='plan'||view==='history'||view==='measurements'||view==='meds')?nav():'');
+  qs('#app').innerHTML='<main class="shell">'+topBar()+content+'</main>'+((view==='home'||view==='plan'||view==='history'||view==='measurements'||view==='meds')?nav():'');
   bind();
 }
 function lock(){
