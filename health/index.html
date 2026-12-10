@@ -50,9 +50,16 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,Bl
 .field input,.field select,.field textarea{width:100%;border:1px solid #dcd7e7;background:#fff;border-radius:15px;padding:14px;font-size:17px}
 .field textarea{min-height:120px;resize:vertical}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.history-item{padding:14px 0;border-bottom:1px solid var(--line)}
+.history-item{padding:15px 0;border-bottom:1px solid var(--line)}
 .history-item:last-child{border-bottom:0}
-.timeline-year{font-size:18px;font-weight:850;color:var(--purple);margin-top:8px}
+.history-entry{padding:15px 2px}
+.history-mainline{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.history-date{font-size:15px;color:var(--muted);font-weight:650;white-space:nowrap}
+.history-result{font-size:16px;line-height:1.42;color:var(--muted);margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.timeline-year{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:850;color:var(--purple);margin:18px 0 2px}
+.timeline-year:after{content:"";height:1px;background:var(--line);flex:1}
+.card{background:linear-gradient(180deg,#fff 0%,#fdfcff 100%);border:1px solid rgba(89,52,136,.08)}
+.section-title{letter-spacing:-.01em}
 .year-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .year-card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;text-align:left;box-shadow:0 6px 18px rgba(67,50,91,.05);min-height:145px;display:flex;flex-direction:column;justify-content:space-between}
 .year-card:active{transform:scale(.995)}
@@ -198,12 +205,12 @@ function syncFutureRecordTasks(){
     if(found){
       found.profileId=r.profileId;found.title=r.title;found.month=dateToMonth(r.date);found.date=r.date;found.category=r.specialty||'Ραντεβού';found.repeat='none';
     }else{
-      db.tasks.push({id:uid(),sourceRecordId:r.id,profileId:r.profileId,title:r.title,month:dateToMonth(r.date),date:r.date,category:r.specialty||'Ραντεβού',repeat:'none',done:false,doneMonths:[]});
+      db.tasks.push({id:uid(),sourceRecordId:r.id,sourceRecordGenerated:true,profileId:r.profileId,title:r.title,month:dateToMonth(r.date),date:r.date,category:r.specialty||'Ραντεβού',repeat:'none',done:false,doneMonths:[]});
     }
   }
   for(i=0;i<db.tasks.length;i++){
     t=db.tasks[i];
-    if(t.sourceRecordId&&!keep[t.sourceRecordId])continue;
+    if(t.sourceRecordGenerated&&t.sourceRecordId&&!keep[t.sourceRecordId])continue;
     newTasks.push(t);
   }
   db.tasks=newTasks;
@@ -222,6 +229,7 @@ function deleteItem(type,id){
   var i;
   if(!confirm('Να διαγραφεί αυτή η εγγραφή;'))return;
   for(i=0;i<arr.length;i++)if(arr[i].id===id){arr.splice(i,1);break}
+  if(type==='record')syncFutureRecordTasks();
   save().then(render);
 }
 function startEdit(type,id){
@@ -239,7 +247,7 @@ function nav(){
   return h+'</nav>';
 }
 function topBar(){
-  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.3.2</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
+  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.4.0</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
 }
 function profileStrip(){
   if(!db.settings.profiles.length)return '';
@@ -309,11 +317,15 @@ function historyView(){
   return h+'</section><button class="fab" id="addRecord">+ Νέα εγγραφή</button>';
 }
 function specialtyDetail(){
-  var list=[],i,r,h=formHead(selectedSpecialty||'Ιστορικό','history')+'<section class="card">';
+  var list=[],i,r,h=formHead(selectedSpecialty||'Ιστορικό','history')+'<section class="card">',lastYear='',y;
   for(i=0;i<db.records.length;i++){r=db.records[i];if((!activeProfile||r.profileId===activeProfile)&&(r.specialty||'Άλλο')===selectedSpecialty)list.push(r)}
-  list.sort(function(a,b){return b.date.localeCompare(a.date)});
+  list.sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))});
   if(list.length){
-    for(i=0;i<list.length;i++){r=list[i];h+='<div class="history-item row" data-record-id="'+r.id+'"><div><b>'+esc(r.title)+'</b><div class="small">'+esc(r.date)+(r.result?' · '+esc(r.result.slice(0,80)):'')+'</div></div><span>›</span></div>'}
+    for(i=0;i<list.length;i++){
+      r=list[i];y=r.date?r.date.slice(0,4):'Χωρίς έτος';
+      if(y!==lastYear){h+='<div class="timeline-year"><span>'+esc(y)+'</span></div>';lastYear=y}
+      h+='<div class="history-item history-entry row" data-record-id="'+r.id+'"><div style="min-width:0;flex:1"><div class="history-mainline"><b>'+esc(r.title)+'</b><span class="history-date">'+esc(r.date||'')+'</span></div>'+(r.result?'<div class="history-result">'+esc(r.result)+'</div>':'')+'</div><span>›</span></div>';
+    }
   }else h+='<div class="empty">Δεν υπάρχουν εγγραφές.</div>';
   return h+'</section><button class="fab" id="addRecord">+ Νέα εγγραφή</button>';
 }
@@ -418,20 +430,45 @@ function lock(){
 }
 function go(v){view=v;render()}
 
+function taskToHistory(t,k){
+  if(!t||t.sourceRecordId)return null;
+  var od=occurrenceDate(t,k),r={id:uid(),profileId:t.profileId,kind:'visit',specialty:t.category||'Άλλο',date:od||localToday(),title:t.title,result:'',next:'',notes:'',sourceTaskId:t.id};
+  db.records.push(r);
+  t.sourceRecordId=r.id;
+  r.sourceTaskId=t.id;
+  selectedSpecialty=r.specialty;
+  selectedRecordId=r.id;
+  return r;
+}
+function shouldOfferHistory(t){
+  return !!(t&&!t.sourceRecordId&&(!t.repeat||t.repeat==='none'));
+}
+
 function bind(){
   var i,els;
   els=qsa('[data-nav]');for(i=0;i<els.length;i++)els[i].onclick=function(){editType=null;editId=null;go(this.getAttribute('data-nav'))};
   els=qsa('[data-profile]');for(i=0;i<els.length;i++)els[i].onclick=function(){activeProfile=this.getAttribute('data-profile');db.settings.activeProfile=activeProfile;save().then(render)};
   els=qsa('[data-task-check]');for(i=0;i<els.length;i++)els[i].onchange=function(){
-    var id=this.getAttribute('data-task-check'),k=this.getAttribute('data-task-month'),j,t;
+    var box=this,id=box.getAttribute('data-task-check'),k=box.getAttribute('data-task-month'),j,t,pos,r;
     for(j=0;j<db.tasks.length;j++)if(db.tasks[j].id===id){t=db.tasks[j];break}
     if(!t)return;
     if(t.repeat&&t.repeat!=='none'){
       if(!t.doneMonths)t.doneMonths=[];
-      var pos=t.doneMonths.indexOf(k);
-      if(this.checked&&pos<0)t.doneMonths.push(k);
-      if(!this.checked&&pos>=0)t.doneMonths.splice(pos,1);
-    }else t.done=this.checked;
+      pos=t.doneMonths.indexOf(k);
+      if(box.checked&&pos<0)t.doneMonths.push(k);
+      if(!box.checked&&pos>=0)t.doneMonths.splice(pos,1);
+      save().then(render);
+      return;
+    }
+    t.done=box.checked;
+    if(box.checked&&shouldOfferHistory(t)&&confirm('Να περάσει αυτό το ραντεβού / εξέταση στο Ιστορικό;')){
+      r=taskToHistory(t,k);
+      save().then(function(){
+        if(r){editType='record';editId=r.id;go('recordForm')}
+        else render();
+      });
+      return;
+    }
     save().then(render);
   };
   els=qsa('[data-open-month]');for(i=0;i<els.length;i++)els[i].onclick=function(){selectedPlanMonth=this.getAttribute('data-open-month');go('planMonth')};
