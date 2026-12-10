@@ -37,6 +37,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,Bl
 .task{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
 .task:last-child{border-bottom:0}
 .check{width:24px;height:24px;accent-color:var(--purple)}
+.date-badge{display:inline-flex;align-items:center;padding:5px 9px;border-radius:999px;background:var(--purple-soft);color:var(--purple);font-size:15px;font-weight:700;white-space:nowrap}
 .badge{padding:5px 9px;border-radius:999px;font-size:13px;font-weight:800}
 .pink{background:var(--pink)}.blue{background:var(--blue)}.green{background:var(--green)}.lilac{background:var(--lilac)}
 .section-title{font-size:20px;font-weight:850}
@@ -228,7 +229,7 @@ function nav(){
   return h+'</nav>';
 }
 function topBar(){
-  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.3.0</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
+  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.3.1</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
 }
 function profileStrip(){
   if(!db.settings.profiles.length)return '';
@@ -240,11 +241,11 @@ function mnav(){return '<div class="month"><button id="prev">‹</button><strong
 
 function tasksForMonth(){return tasksForKey(ym(month))}
 function taskRow(t,k,showActions){
-  var done=taskDoneForMonth(t,k),od=occurrenceDate(t,k),meta='';
-  if(od)meta+=relativeDateLabel(od)+' · ';
+  var done=taskDoneForMonth(t,k),od=occurrenceDate(t,k),meta='',dateBadge='';
   meta+=t.category||'';
   if(t.repeat&&t.repeat!=='none')meta+=(meta?' · ':'')+'επανάληψη';
-  return '<div class="task"><input class="check" type="checkbox" data-task-check="'+t.id+'" data-task-month="'+k+'" '+(done?'checked':'')+'><div><b>'+esc(t.title)+'</b><div class="small">'+esc(meta)+'</div></div><span class="badge '+profileColor(t.profileId)+'">'+esc(profileName(t.profileId))+'</span>'+(showActions?actionButtons('task',t.id):'')+'</div>';
+  if(od)dateBadge='<span class="date-badge">'+esc(relativeDateLabel(od))+'</span>';
+  return '<div class="task"><input class="check" type="checkbox" data-task-check="'+t.id+'" data-task-month="'+k+'" '+(done?'checked':'')+'><div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>'+esc(t.title)+'</b>'+dateBadge+'</div><div class="small">'+esc(meta)+'</div></div><span class="badge '+profileColor(t.profileId)+'">'+esc(profileName(t.profileId))+'</span>'+(showActions?actionButtons('task',t.id):'')+'</div>';
 }
 
 function home(){
