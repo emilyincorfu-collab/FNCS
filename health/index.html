@@ -21,7 +21,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,Bl
 .shell{max-width:980px;margin:auto;min-height:100vh;padding:env(safe-area-inset-top) 18px calc(92px + env(safe-area-inset-bottom))}
 .top{display:flex;justify-content:space-between;align-items:center;padding:18px 4px 12px}
 .brand{font-size:30px;font-weight:850;letter-spacing:-.02em}
-.small{font-size:15px;color:var(--muted)}
+.small{font-size:17px;color:var(--muted);line-height:1.45}
 .card{background:var(--card);border-radius:24px;border:1px solid rgba(0,0,0,.03);box-shadow:var(--shadow);padding:18px;margin-top:14px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -90,6 +90,12 @@ function esc(s){
 }
 function uid(){return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+String(Math.random())}
 function localToday(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function dateToMonth(s){return s&&s.length>=7?s.slice(0,7):''}
+function formatDateGR(s){if(!s)return '';var p=s.split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:s}
+function addDaysISO(s,n){var p=s.split('-'),d=new Date(parseInt(p[0],10),parseInt(p[1],10)-1,parseInt(p[2],10));d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function relativeDateLabel(s){if(!s)return '';var t=localToday();if(s===t)return 'Σήμερα';if(s===addDaysISO(t,1))return 'Αύριο';return formatDateGR(s)}
+function daysInMonth(y,m){return new Date(y,m+1,0).getDate()}
+
 function ym(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 function monthLabel(){return new Intl.DateTimeFormat('el-GR',{month:'long',year:'numeric'}).format(month)}
 function clone(obj){return JSON.parse(JSON.stringify(obj))}
@@ -135,6 +141,7 @@ function normalize(){
   if(!db.records)db.records=[];
   if(!db.meds)db.meds=[];
   if(!db.measurements)db.measurements=[];
+  syncFutureRecordTasks();
   activeProfile=db.settings.activeProfile||(db.settings.profiles[0]?db.settings.profiles[0].id:null)||null;
 }
 function profileById(id){
@@ -158,13 +165,42 @@ function recurrenceMatches(t,k){
   if(t.repeat==='yearly')return diff%12===0;
   return t.month===k;
 }
+function occurrenceDate(t,k){
+  if(!t.date)return '';
+  if(!recurrenceMatches(t,k))return '';
+  if(!t.repeat||t.repeat==='none')return t.date;
+  var p=t.date.split('-'),q=k.split('-'),y=parseInt(q[0],10),m=parseInt(q[1],10)-1,day=parseInt(p[2],10);
+  day=Math.min(day,daysInMonth(y,m));
+  return y+'-'+String(m+1).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+}
 function taskDoneForMonth(t,k){
   if(!t.repeat||t.repeat==='none')return !!t.done;
   return !!(t.doneMonths&&t.doneMonths.indexOf(k)>=0);
 }
+function syncFutureRecordTasks(){
+  var today=localToday(),i,r,j,t,found,keep={},newTasks=[];
+  for(i=0;i<db.records.length;i++){
+    r=db.records[i];
+    if(!r.date||r.date<today)continue;
+    keep[r.id]=true;found=null;
+    for(j=0;j<db.tasks.length;j++)if(db.tasks[j].sourceRecordId===r.id){found=db.tasks[j];break}
+    if(found){
+      found.profileId=r.profileId;found.title=r.title;found.month=dateToMonth(r.date);found.date=r.date;found.category=r.specialty||'Ραντεβού';found.repeat='none';
+    }else{
+      db.tasks.push({id:uid(),sourceRecordId:r.id,profileId:r.profileId,title:r.title,month:dateToMonth(r.date),date:r.date,category:r.specialty||'Ραντεβού',repeat:'none',done:false,doneMonths:[]});
+    }
+  }
+  for(i=0;i<db.tasks.length;i++){
+    t=db.tasks[i];
+    if(t.sourceRecordId&&!keep[t.sourceRecordId])continue;
+    newTasks.push(t);
+  }
+  db.tasks=newTasks;
+}
 function tasksForKey(k){
   var out=[],i,t;
   for(i=0;i<db.tasks.length;i++){t=db.tasks[i];if(recurrenceMatches(t,k))out.push(t)}
+  out.sort(function(a,b){var ad=occurrenceDate(a,k)||'9999-99-99',bd=occurrenceDate(b,k)||'9999-99-99';if(ad!==bd)return ad.localeCompare(bd);return String(a.title).localeCompare(String(b.title),'el')});
   return out;
 }
 function actionButtons(type,id){
@@ -192,7 +228,7 @@ function nav(){
   return h+'</nav>';
 }
 function topBar(){
-  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.2.2</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
+  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.3.0</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
 }
 function profileStrip(){
   if(!db.settings.profiles.length)return '';
@@ -204,8 +240,11 @@ function mnav(){return '<div class="month"><button id="prev">‹</button><strong
 
 function tasksForMonth(){return tasksForKey(ym(month))}
 function taskRow(t,k,showActions){
-  var done=taskDoneForMonth(t,k);
-  return '<div class="task"><input class="check" type="checkbox" data-task-check="'+t.id+'" data-task-month="'+k+'" '+(done?'checked':'')+'><div><b>'+esc(t.title)+'</b><div class="small">'+esc(t.category||'')+(t.repeat&&t.repeat!=='none'?' · επανάληψη':'')+'</div></div><span class="badge '+profileColor(t.profileId)+'">'+esc(profileName(t.profileId))+'</span>'+(showActions?actionButtons('task',t.id):'')+'</div>';
+  var done=taskDoneForMonth(t,k),od=occurrenceDate(t,k),meta='';
+  if(od)meta+=relativeDateLabel(od)+' · ';
+  meta+=t.category||'';
+  if(t.repeat&&t.repeat!=='none')meta+=(meta?' · ':'')+'επανάληψη';
+  return '<div class="task"><input class="check" type="checkbox" data-task-check="'+t.id+'" data-task-month="'+k+'" '+(done?'checked':'')+'><div><b>'+esc(t.title)+'</b><div class="small">'+esc(meta)+'</div></div><span class="badge '+profileColor(t.profileId)+'">'+esc(profileName(t.profileId))+'</span>'+(showActions?actionButtons('task',t.id):'')+'</div>';
 }
 
 function home(){
@@ -219,7 +258,7 @@ function home(){
   h+='<div class="grid2"><section class="card"><div class="row"><span class="section-title">Αυτόν τον μήνα</span><span class="small">'+done+'/'+now.length+' ολοκληρωμένα</span></div>';
   if(now.length){for(i=0;i<now.length;i++)h+=taskRow(now[i],key,false)}else h+='<div class="empty">Δεν υπάρχουν προγραμματισμένα.</div>';
   h+='</section><section class="card"><span class="section-title">Επόμενα</span>';
-  if(next.length){for(i=0;i<next.length;i++){t=next[i].task;h+='<div class="task"><span></span><div><b>'+esc(t.title)+'</b><div class="small">'+esc(next[i].month)+'</div></div><span class="badge '+profileColor(t.profileId)+'">'+esc(profileName(t.profileId))+'</span></div>'}}else h+='<div class="empty">Δεν υπάρχουν επόμενα.</div>';
+  if(next.length){for(i=0;i<next.length;i++){t=next[i].task;var nd=occurrenceDate(t,next[i].month);h+='<div class="task"><span></span><div><b>'+esc(t.title)+'</b><div class="small">'+esc(nd?relativeDateLabel(nd):next[i].month)+'</div></div><span class="badge '+profileColor(t.profileId)+'">'+esc(profileName(t.profileId))+'</span></div>'}}else h+='<div class="empty">Δεν υπάρχουν επόμενα.</div>';
   h+='</section></div><section class="card"><div class="row"><span class="section-title">Γρήγορη πρόσβαση</span></div><div class="metric-grid" style="margin-top:12px"><button class="secondary" data-nav="history">Ιστορικό</button><button class="secondary" data-nav="measurements">Μετρήσεις</button><button class="secondary" data-nav="meds">Φάρμακα</button><button class="secondary" id="addTask">+ Εργασία</button></div></section>';
   return h;
 }
@@ -292,7 +331,7 @@ function profileOptions(){var out=[],i,p;for(i=0;i<db.settings.profiles.length;i
 function taskForm(){
   var x=editType==='task'?findById(db.tasks,editId):null;
   var repeat=x&&x.repeat?x.repeat:'none';
-  return formHead(x?'Επεξεργασία προγραμματισμού':'Προγραμματισμός',selectedPlanMonth?'planMonth':'plan')+'<form id="taskForm">'+selectField('Προφίλ','profileId',profileOptions(),x?x.profileId:(activeProfile||''))+inputField('Τι χρειάζεται να γίνει','title','text',x?x.title:'')+inputField('Μήνας έναρξης','month','month',x?x.month:(selectedPlanMonth||ym(month)))+inputField('Κατηγορία','category','text',x?x.category:'',false)+selectField('Επανάληψη','repeat',[{value:'none',label:'Χωρίς επανάληψη'},{value:'monthly',label:'Κάθε μήνα'},{value:'3months',label:'Κάθε 3 μήνες'},{value:'yearly',label:'Κάθε χρόνο'}],repeat)+'<button class="primary">'+(x?'Αποθήκευση αλλαγών':'Αποθήκευση')+'</button></form>';
+  return formHead(x?'Επεξεργασία προγραμματισμού':'Προγραμματισμός',selectedPlanMonth?'planMonth':'plan')+'<form id="taskForm">'+selectField('Προφίλ','profileId',profileOptions(),x?x.profileId:(activeProfile||''))+inputField('Τι χρειάζεται να γίνει','title','text',x?x.title:'')+inputField('Ακριβής ημερομηνία (προαιρετικά)','date','date',x&&x.date?x.date:'',false)+inputField('Ή μόνο μήνας','month','month',x?x.month:(selectedPlanMonth||ym(month)),false)+'<div class="small" style="margin-top:-6px;margin-bottom:12px">Αν βάλεις ημερομηνία, ο μήνας θα συμπληρωθεί αυτόματα.</div>'+inputField('Κατηγορία','category','text',x?x.category:'',false)+selectField('Επανάληψη','repeat',[{value:'none',label:'Χωρίς επανάληψη'},{value:'monthly',label:'Κάθε μήνα'},{value:'3months',label:'Κάθε 3 μήνες'},{value:'yearly',label:'Κάθε χρόνο'}],repeat)+'<button class="primary">'+(x?'Αποθήκευση αλλαγών':'Αποθήκευση')+'</button></form>';
 }
 function recordForm(){
   var x=editType==='record'?findById(db.records,editId):null;
@@ -395,15 +434,17 @@ function bind(){
   on('#addMeasurement','click',function(){editType=null;editId=null;go('measurementForm')});
   on('#addMed','click',function(){editType=null;editId=null;go('medForm')});
   on('#taskForm','submit',function(e){
-    e.preventDefault();var f=formToObject(e.target),x;
-    if(editType==='task'&&editId){x=findById(db.tasks,editId);if(x){x.profileId=f.profileId;x.title=f.title;x.month=f.month;x.category=f.category;x.repeat=f.repeat||'none';if(!x.doneMonths)x.doneMonths=[]}}
-    else db.tasks.push({id:uid(),profileId:f.profileId,title:f.title,month:f.month,category:f.category,repeat:f.repeat||'none',done:false,doneMonths:[]});
+    e.preventDefault();var f=formToObject(e.target),x,m=f.date?dateToMonth(f.date):f.month;
+    if(!m){alert('Βάλε ακριβή ημερομηνία ή μήνα.');return}
+    if(editType==='task'&&editId){x=findById(db.tasks,editId);if(x){x.profileId=f.profileId;x.title=f.title;x.date=f.date||'';x.month=m;x.category=f.category;x.repeat=f.repeat||'none';if(!x.doneMonths)x.doneMonths=[]}}
+    else db.tasks.push({id:uid(),profileId:f.profileId,title:f.title,date:f.date||'',month:m,category:f.category,repeat:f.repeat||'none',done:false,doneMonths:[]});
     editType=null;editId=null;save().then(function(){go(selectedPlanMonth?'planMonth':'plan')});
   });
   on('#recordForm','submit',function(e){
     e.preventDefault();var f=formToObject(e.target),x;
     if(editType==='record'&&editId){x=findById(db.records,editId);if(x){x.profileId=f.profileId;x.kind=f.kind;x.specialty=f.specialty;x.date=f.date;x.title=f.title;x.result=f.result;x.next=f.next;x.notes=f.notes}}
-    else{db.records.push({id:uid(),profileId:f.profileId,kind:f.kind,specialty:f.specialty,date:f.date,title:f.title,result:f.result,next:f.next,notes:f.notes});if(f.next)db.tasks.push({id:uid(),profileId:f.profileId,title:'Επανέλεγχος: '+f.title,month:f.next,category:f.specialty,repeat:'none',done:false,doneMonths:[]})}
+    else{db.records.push({id:uid(),profileId:f.profileId,kind:f.kind,specialty:f.specialty,date:f.date,title:f.title,result:f.result,next:f.next,notes:f.notes});if(f.next)db.tasks.push({id:uid(),profileId:f.profileId,title:'Επανέλεγχος: '+f.title,month:f.next,date:'',category:f.specialty,repeat:'none',done:false,doneMonths:[]})}
+    syncFutureRecordTasks();
     editType=null;editId=null;save().then(function(){go(selectedSpecialty?'specialtyDetail':'history')});
   });
   on('#measurementForm','submit',function(e){
