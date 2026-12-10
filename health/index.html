@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f7f5fb">
+<meta name="theme-color" content="#c62828">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="My Health">
+<meta name="apple-mobile-web-app-title" content="HLT">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<title>My Health</title>
+<title>HLT</title>
 <style>
 :root{
  --bg:#f7f5fb;--card:#fff;--ink:#1f2333;--muted:#7b7f8e;--line:#e7e3ef;
@@ -247,7 +247,7 @@ function nav(){
   return h+'</nav>';
 }
 function topBar(){
-  return '<div class="top"><div><div class="brand">My Health</div><div class="small">v0.4.0</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
+  return '<div class="top"><div><div class="brand">HLT</div><div class="small">v0.4.1</div></div><div><button class="ghost" id="profilesBtn">👤</button><button class="ghost" id="lock">🔒</button></div></div>';
 }
 function profileStrip(){
   if(!db.settings.profiles.length)return '';
@@ -400,7 +400,7 @@ function profiles(){
 }
 function lock(){
   var exists=!!localStorage.getItem(VAULT_KEY);
-  qs('#app').innerHTML='<div class="lock"><div class="lockbox"><div class="brand">My Health</div><p class="small">'+(exists?'Βάλε PIN':'Πρώτη χρήση')+'</p>'+(exists?'':'<div class="notice">Διάλεξε ένα 4ψήφιο PIN. Τα δεδομένα αποθηκεύονται κρυπτογραφημένα μόνο σε αυτή τη συσκευή.</div>')+'<div class="field" style="margin-top:14px"><input id="pin" maxlength="4" inputmode="numeric" type="password" style="text-align:center;font-size:30px" placeholder="••••"></div><button class="primary" id="pinBtn" type="button">'+(exists?'Άνοιγμα':'Δημιουργία')+'</button><div id="pinStatus" class="small" style="margin-top:12px;min-height:20px"></div></div></div>';
+  qs('#app').innerHTML='<div class="lock"><div class="lockbox"><div class="brand">HLT</div><p class="small">'+(exists?'Βάλε PIN':'Πρώτη χρήση')+'</p>'+(exists?'':'<div class="notice">Διάλεξε ένα 4ψήφιο PIN. Τα δεδομένα αποθηκεύονται κρυπτογραφημένα μόνο σε αυτή τη συσκευή.</div>')+'<div class="field" style="margin-top:14px"><input id="pin" maxlength="4" inputmode="numeric" type="password" style="text-align:center;font-size:30px" placeholder="••••"></div><button class="primary" id="pinBtn" type="button">'+(exists?'Άνοιγμα':'Δημιουργία')+'</button><div id="pinStatus" class="small" style="margin-top:12px;min-height:20px"></div></div></div>';
   on('#pinBtn','click',function(){
     var p=qs('#pin').value;
     var btn=qs('#pinBtn');
