@@ -17,7 +17,7 @@
 
 .segment span:nth-child(1){background:#79B88A}.segment span:nth-child(2){background:#527BC4}.segment span:nth-child(3){background:#EFA07E}.segment span{box-shadow:inset -1px 0 white}.legend .pill{border-top:3px solid #79B88A}.legend .pill:nth-child(2){border-color:#527BC4}.legend .pill:nth-child(3){border-color:#EFA07E}
 [hidden]{display:none!important}#panel{border:0;border-radius:20px;padding:20px;width:min(92vw,440px);max-height:85dvh;color:inherit}#panel::backdrop{background:#152c3780}#panel .field,summary,#diff{margin:12px 0}#panel input,#panel select{max-width:100%;min-width:0}#panel .choice{display:flex;align-items:center;gap:10px;padding:10px 0}#panel .choice input{width:20px;height:20px}.bill{width:100%;display:flex;align-items:center;text-align:left;gap:10px;padding:12px 6px;background:transparent;color:inherit;border:0;border-bottom:1px solid #eee;font:inherit;font-size:14px}.bill b{margin-left:auto;white-space:nowrap}.bill span{overflow-wrap:anywhere}.bill small{display:block;color:#63727b;margin-top:3px}.bill:before{content:'';flex:none;width:9px;height:9px;border-radius:50%;background:#c4c6ca}.wait:before{background:#db963b}.paid:before{background:#489377}.urgent:before{background:#c14b40}.pre:before{background:#9260c4}.bill.urgent small{color:#ae4034}summary{font-weight:600;cursor:pointer}
-</style>
+.bill.issued:before{background:#527bc4}#panel .field input[type=date]{width:100%;box-sizing:border-box}</style>
 </head>
 <body>
 <div id="app"></div>
@@ -80,7 +80,7 @@ function txrow(t){if(t.kind==='adjust')return '<div class="tx row"><div>Διόρ
 function distribution(){let t=totals(),den=t.expense||1;return '<section class="card"><b>Need / Boys / Want</b><div class="segment"><span style="width:'+(t.need/den*100)+'%"></span><span style="width:'+(t.boys/den*100)+'%"></span><span style="width:'+(t.want/den*100)+'%"></span></div><div class="legend">'+[['NEED',t.need],['BOYS',t.boys],['WANT',t.want]].map(x=>'<div class="pill"><span class="small">'+x[0]+'</span><b>'+fmt(x[1])+'</b><span class="small">'+Math.round(x[1]/den*100)+'%</span></div>').join('')+'</div></section>'}
 function home(){let t=totals(),p=budgetNow()?t.expense/budgetNow()*100:0,den=t.expense||1,recent=monthly().slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5),showAccounts=new Date()>=new Date((db.settings.balanceStart||'2027-01-01')+'T00:00:00'),accounts=showAccounts?accountBalances():null;return mnav()+'<div class="grid">'+[['Έσοδα',t.income,'income-stat'],['Έξοδα',t.expense,'expense-stat'],['Υπόλοιπο μήνα',t.remaining,'remaining-stat']].map(x=>'<div class="stat '+x[2]+'"><div class="small">'+x[0]+'</div><div class="value">'+fmt(x[1])+'</div></div>').join('')+'</div><section class="card"><div class="row"><button class="ghost" id="monthBudget">Μηνιαίο budget ✎</button><b>'+Math.round(p)+'%</b></div><div class="small">'+fmt(t.expense)+' / '+fmt(budgetNow())+'</div><div class="progress" style="margin-top:10px"><span style="width:'+Math.min(100,p)+'%"></span></div></section>'+distribution()+'<section class="card savings-card"><div class="row"><div><div class="small">Προς Savings · μήνας</div><div class="value">'+fmt(t.savings)+'</div></div></div><div class="small">Από Savings · '+fmt(monthly().filter(x=>x.from==='Savings'||x.kind==='expense'&&x.account==='Savings').reduce((s,t)=>s+t.amount,0))+'</div><div class="row"><button id="saveAction" class="secondary">+ Αποταμίευση</button><button class="secondary income-action" id="incomeBtn">+ Έσοδο</button></div></section>'+upcoming()+(showAccounts?'<section class="card"><div class="row"><b>Λογαριασμοί</b><span class="small">από 1/1/27</span></div><div class="account-grid" style="margin-top:10px">'+Object.entries(accounts).map(([a,v])=>'<div class="account-card"><div class="small">'+esc(a)+'</div><b>'+fmt(v)+'</b></div>').join('')+'</div></section>':'')+'<section class="card"><div class="row"><b>Πρόσφατες κινήσεις</b><button class="ghost" data-nav="transactions">Όλες</button></div>'+(recent.length?recent.map(txrow).join(''):'<div class="empty">Δεν υπάρχουν κινήσεις.</div>')+'</section><button class="secondary" id="transferBtn">↔ Μεταφορά</button>'}
 function transactions(){let list=monthly();if(filter!=='ALL')list=list.filter(t=>t.type===filter);if(search.trim()){let q=search.toLowerCase();list=list.filter(t=>JSON.stringify(t).toLowerCase().includes(q))}list.sort((a,b)=>b.date.localeCompare(a.date));return mnav()+'<input class="search" id="searchBox" placeholder="Αναζήτηση…" value="'+esc(search)+'"><div class="chips">'+['ALL','NEED','BOYS','WANT'].map(x=>'<button class="chip '+(filter===x?'active':'')+'" data-filter="'+x+'">'+(x==='ALL'?'Όλα':x)+'</button>').join('')+'</div><section class="card">'+(list.length?list.map(txrow).join(''):'<div class="empty">Δεν βρέθηκαν κινήσεις.</div>')+'</section>'}
-function plan(){let p=planForMonth(),pt=planTotals(),real=totals(),groups={};p.expenses.forEach(x=>{let g=x.group||'Λοιπά';(groups[g]||(groups[g]=[])).push(x)});let expenseGroups=Object.entries(groups).map(([g,items])=>'<div class="plan-group"><div class="plan-group-head"><span>'+esc(g)+'</span><b>'+fmt(items.filter(active).reduce((s,x)=>s+(+x.amount||0),0))+'</b></div>'+items.map(x=>planItem(x,'expense')).join('')+'</div>').join('');return mnav()+earlier()+'<div class="plan-summary"><div class="stat income-stat"><span>Αναμενόμενα Έσοδα</span><b class="value">'+fmt(pt.income)+'</b></div><div class="stat expense-stat"><span>Αναμενόμενα Έξοδα</span><b class="value">'+fmt(pt.expense)+'</b></div><div class="stat remaining-stat"><span>Προβλεπόμενο Υπόλοιπο</span><b class="value">'+fmt(pt.balance)+'</b></div></div><section class="card plan-section"><div class="plan-head exp"><b>Προγραμματισμένα Έξοδα</b><b>'+fmt(pt.expense)+'</b></div>'+(expenseGroups||'<div class="empty">Δεν έχεις βάλει ακόμη προγραμματισμένα έξοδα.</div>')+'<div style="padding:12px 16px"><button class="secondary" id="addPlanExpense">+ Προσθήκη εξόδου</button></div></section><section class="card plan-section"><div class="plan-head inc"><b>Προγραμματισμένα Έσοδα</b><b>'+fmt(pt.income)+'</b></div>'+(p.income.length?p.income.map(x=>planItem(x,'income')).join(''):'<div class="empty">Δεν έχεις βάλει ακόμη προγραμματισμένα έσοδα.</div>')+'<div style="padding:12px 16px"><button class="secondary" id="addPlanIncome">+ Προσθήκη εσόδου</button></div></section><section class="card"><b>Σύγκριση με Πραγματικά</b><div class="grid" style="margin-top:10px"><div class="pill"><span class="small">Πραγμ. Έσοδα</span><b>'+fmt(real.income)+'</b></div><div class="pill"><span class="small">Πραγμ. Έξοδα</span><b>'+fmt(real.expense)+'</b></div><div class="pill"><span class="small">Απόκλιση</span><b>'+fmt((real.income-real.expense)-(pt.income-pt.expense))+'</b></div></div></section><div class="plan-note">Πάτησε μια γραμμή για πληρωμή ή αλλαγή κατάστασης. Τα προπληρωμένα δεν χρεώνονται ξανά.</div>'}
+function plan(){let p=planForMonth(),pt=planTotals(),real=totals(),groups={};p.expenses.forEach(x=>{let g=x.group||'Λοιπά';(groups[g]||(groups[g]=[])).push(x)});let expenseGroups=Object.entries(groups).map(([g,items])=>'<div class="plan-group"><div class="plan-group-head"><span>'+esc(g)+'</span><b>'+fmt(items.filter(active).reduce((s,x)=>s+(+x.amount||0),0))+'</b></div>'+sortedBills(items).map(x=>planItem(x,'expense')).join('')+'</div>').join('');return mnav()+earlier()+'<div class="plan-summary"><div class="stat income-stat"><span>Αναμενόμενα Έσοδα</span><b class="value">'+fmt(pt.income)+'</b></div><div class="stat expense-stat"><span>Αναμενόμενα Έξοδα</span><b class="value">'+fmt(pt.expense)+'</b></div><div class="stat remaining-stat"><span>Προβλεπόμενο Υπόλοιπο</span><b class="value">'+fmt(pt.balance)+'</b></div></div><section class="card plan-section"><div class="plan-head exp"><b>Προγραμματισμένα Έξοδα</b><b>'+fmt(pt.expense)+'</b></div>'+(expenseGroups||'<div class="empty">Δεν έχεις βάλει ακόμη προγραμματισμένα έξοδα.</div>')+'<div style="padding:12px 16px"><button class="secondary" id="addPlanExpense">+ Προσθήκη εξόδου</button></div></section><section class="card plan-section"><div class="plan-head inc"><b>Προγραμματισμένα Έσοδα</b><b>'+fmt(pt.income)+'</b></div>'+(p.income.length?sortedBills(p.income).map(x=>planItem(x,'income')).join(''):'<div class="empty">Δεν έχεις βάλει ακόμη προγραμματισμένα έσοδα.</div>')+'<div style="padding:12px 16px"><button class="secondary" id="addPlanIncome">+ Προσθήκη εσόδου</button></div></section><section class="card"><b>Σύγκριση με Πραγματικά</b><div class="grid" style="margin-top:10px"><div class="pill"><span class="small">Πραγμ. Έσοδα</span><b>'+fmt(real.income)+'</b></div><div class="pill"><span class="small">Πραγμ. Έξοδα</span><b>'+fmt(real.expense)+'</b></div><div class="pill"><span class="small">Απόκλιση</span><b>'+(ym(month)>ym(new Date())?'—':fmt((real.income-real.expense)-(pt.income-pt.expense)))+'</b></div></div></section><div class="plan-note">Πάτησε μια γραμμή για πληρωμή ή αλλαγή κατάστασης. Τα προπληρωμένα δεν χρεώνονται ξανά.</div>'}
 function planItem(x){return itemRow(x)}
 
 // Monthly plans stay inside the existing local vault.
@@ -148,6 +148,55 @@ function startForm(kind,values,items=[]){
  form.links=items
  if(items.length)form.insertAdjacentHTML('afterbegin','<p class="plan-note">'+esc(items[0].x.label)+' · '+items.map(a=>esc(a.k)).join(' / ')+' · Μία κίνηση</p>')
 }
+
+function shortDate(s){return Number(s.slice(8,10))+'/'+Number(s.slice(5,7))}
+function isoDay(k,d){return k+'-'+String(Math.min(d,new Date(+k.slice(0,4),+k.slice(5),0).getDate())).padStart(2,'0')}
+function ruleFor(x,k,kind,config=db.dateRules){
+ if(!config||+k.slice(0,4)!==config.year)return
+ return config.rules.find(r=>(kind==='income'?!r.group:r.group&&(r.group==='*'||norm(r.group)===norm(x.group||'')))&&r.labels.some(l=>norm(l)===norm(x.label))&&(!r.m||r.m===+k.slice(5)))
+}
+function expected(x,k){
+ if(x.expected!==undefined)return x.expected
+ if(x.origin)return ''
+ let kind=db.plans[k]?.income?.includes(x)?'income':'expense'
+ let rule=ruleFor(x,k,kind),day=rule?.day
+ if(!rule?.m)for(let key of Object.keys(db.plans).sort().reverse()){
+  if(key>=k)continue
+  let prior=db.plans[key][kind==='income'?'income':'expenses']?.find(y=>y.issuedOn&&same(x,y))
+  if(prior){day=+prior.issuedOn.slice(8);break}
+ }
+ return day?isoDay(k,day):''
+}
+function billDate(x,k){
+ if(x.done||x.state==='pre')return (x.txId&&db.tx.find(t=>t.id===x.txId)?.date)||x.paidOn||''
+ return x.state==='issued'||status(x)==='Επείγει'?x.due||x.issuedOn||'':expected(x,k)||x.due||''
+}
+function sortedBills(items){
+ let k=ym(month)
+ return items.map(x=>({x,date:billDate(x,k)||'9999'})).sort((a,b)=>a.date.localeCompare(b.date)).map(i=>i.x)
+}
+function caption(x,k){
+ let date=billDate(x,k),tag=date?' · '+shortDate(date):''
+ if(x.state==='pre')return 'Προπληρωμένο'+tag
+ if(x.done)return (db.plans[k]?.income?.includes(x)?'Εισπράχθηκε':'Πληρώθηκε')+tag
+ if(!pending(x))return status(x)
+ if(status(x)==='Επείγει')return 'Επείγει · '+shortDate(x.due)
+ if(x.state==='issued')return x.due?'Λήγει '+shortDate(x.due):'Εκδόθηκε'+tag
+ let estimate=expected(x,k)
+ return 'Αναμένεται'+(estimate?' ≈ '+shortDate(estimate):'')+(x.due?' · Λήγει '+shortDate(x.due):'')
+}
+function dateImport(config){
+ if(config?.format!=='FNCS-dates-1'||!Number.isInteger(config.year)||!Array.isArray(config.rules)||!config.rules.length||config.rules.length>200)throw Error()
+ for(let r of config.rules){
+ if(typeof r.group!=='string'||!Array.isArray(r.labels)||!r.labels.length||r.labels.some(l=>typeof l!=='string')||!Number.isInteger(r.day)||r.day<1||r.day>31||r.due&&!/^20\d\d-\d\d-\d\d$/.test(r.due))throw Error()
+ }
+ let found=entries().map(i=>({...i,r:ruleFor(i.x,i.k,i.kind,config)})).filter(i=>i.r)
+ let missing=config.rules.filter(r=>!found.some(i=>i.r===r))
+ popup('Ημερομηνίες · '+config.year,'<p>Αντιστοιχίστηκαν '+found.length+' εγγραφές. Τα ποσά, οι χειροκίνητες ημερομηνίες και οι κινήσεις διατηρούνται.</p><p class="small">Δεν προστίθενται λογαριασμοί. Οι κανόνες ισχύουν και για επόμενες καταχωρίσεις του έτους.</p>'+(missing.length?'<p>Χωρίς αντιστοίχιση · '+missing.map(r=>esc(r.labels[0])).join(', ')+'</p>':'')+'<details><summary>Έλεγχος κανόνων</summary>'+config.rules.map(r=>'<p>'+esc(r.labels[0])+' · '+r.day+(r.m?'/'+r.m:' κάθε μήνα που υπάρχει εγγραφή')+'</p>').join('')+'</details>',()=>{
+ db.dateRules=config
+ for(let {x,r} of found)if(r.due&&!x.due&&!x.manualDue)x.due=r.due
+ },'Εφαρμογή ημερομηνιών')
+}
 function status(x){
  if(x.state==='pre')return 'Προπληρωμένο'
  if(x.state==='skip')return 'Δεν προέκυψε'
@@ -157,12 +206,12 @@ function status(x){
  return x.state==='issued'?'Εκδόθηκε':'Αναμένεται'
 }
 function itemRow(x,k=ym(month)){
- let due=x.due&&pending(x)?' · '+x.due.split('-').reverse().join('/'):''
+ 
  let late=k<ym(month)?' · '+k:''
- return '<button class="bill '+(x.done?'paid':x.state==='pre'?'pre':status(x)==='Επείγει'?'urgent':pending(x)?'wait':'')+'" data-bill="'+esc(x.id)+'" data-k="'+esc(k)+'"><span>'+esc(x.label)+'<small>'+esc(status(x)+due+late)+'</small></span><b>'+fmt(x.amount)+'</b></button>'
+ return '<button class="bill '+(x.state==='pre'?'pre':x.done?'paid':status(x)==='Επείγει'?'urgent':x.state==='issued'?'issued':pending(x)?'wait':'')+'" data-bill="'+esc(x.id)+'" data-k="'+esc(k)+'"><span>'+esc(x.label)+'<small>'+esc(caption(x,k)+late)+'</small></span><b>'+fmt(x.amount)+'</b></button>'
 }
 function upcoming(){
- let a=entries().filter(i=>i.k<=ym(month)&&pending(i.x)).sort((a,b)=>(a.x.due||a.k+'-32').localeCompare(b.x.due||b.k+'-32'))
+ let a=entries().filter(i=>i.k<=ym(month)&&pending(i.x)).sort((a,b)=>(billDate(a.x,a.k)||a.k+'-32').localeCompare(billDate(b.x,b.k)||b.k+'-32'))
  return a.length?'<section class="card"><details open><summary>Σε εκκρεμότητα · '+a.length+'</summary>'+a.slice(0,3).map(i=>itemRow(i.x,i.k)).join('')+(a.length>3?'<button class="ghost" data-nav="plan">Όλες οι εκκρεμότητες →</button>':'')+'</details></section>':''
 }
 function earlier(){
@@ -183,7 +232,7 @@ function addPlan(kind){
  let amount;try{amount=money(f.amount)}catch{return warn('Έλεγξε το ποσό.')}
  let x={label:f.label.trim(),group:f.group||'',amount,done:false}
  if(keys.some(m=>bucket(m,kind).some(y=>same(y,x))))return warn('Υπάρχει ήδη αντίστοιχη εγγραφή. Έλεγξε τους μήνες.')
- keys.forEach(m=>bucket(m,kind).push({...x,id:uid()}))
+ keys.forEach(m=>bucket(m,kind).push({...x,id:uid(),due:ruleFor(x,m,kind)?.due||''}))
  })
 }
 
@@ -195,10 +244,10 @@ function bill(i){
  if(t){edit=t.id;view=t.kind;render();return}
  }
  let future=entries().filter(j=>j.kind===kind&&j.k>k&&pending(j.x)&&same(j.x,x))
- let actions=pending(x)?[exp?'Πληρωμή':'Είσπραξη','Ενημέρωση στοιχείων','Εκδόθηκε','Έχει ήδη καταχωριστεί',...(exp?['Προπληρωμένο παλαιότερα']:[]),'Δεν προέκυψε','Μεταφορά στον επόμενο μήνα']:['Επαναφορά σε αναμονή']
+ let actions=pending(x)?[exp?'Πληρωμή':'Είσπραξη','Ενημέρωση στοιχείων','Εκδόθηκε','Έχει ήδη καταχωριστεί',...(exp?['Προπληρωμένο παλαιότερα']:[]),'Δεν προέκυψε','Μεταφορά στον επόμενο μήνα']:(x.done||x.state==='pre'?['Ημερομηνία πληρωμής',...(exp&&x.state!=='pre'?['Προπληρωμένο παλαιότερα']:[]),'Επαναφορά σε αναμονή']:['Επαναφορά σε αναμονή'])
  if(x.state==='moved')return alert('Μεταφέρθηκε στον μήνα '+x.target)
  let d=popup(x.label+' · '+k,select('Ενέργεια','action',actions)+
- '<div id="billEdit">'+field('Ποσό μήνα','amount','text',x.amount,false)+field('Λήξη (προαιρετικά)','due','date',x.due||'',false)+'</div>'+
+ '<div id="paidEdit">'+field(exp?'Ημερομηνία πληρωμής':'Ημερομηνία είσπραξης','paidOn','date',x.paidOn||'',false)+'</div><div id="billEdit">'+field('Αναμένεται περίπου','expected','date',expected(x,k),false)+field('Ημερομηνία έκδοσης','issuedOn','date',x.issuedOn||'',false)+field('Ποσό μήνα','amount','text',x.amount,false)+field('Λήξη (προαιρετικά)','due','date',x.due||'',false)+'</div>'+
  (exp&&future.length?'<details id="more"><summary>Προπληρωμή επόμενων μηνών</summary>'+future.map((j,n)=>'<label class="choice"><input type="checkbox" name="p'+n+'">'+j.k+' · '+fmt(j.x.amount)+'</label>').join('')+'</details>':'')+
  '<p class="small" id="hint"></p>',f=>{
  let a=f.action,items=[i,...future.filter((j,n)=>f['p'+n])]
@@ -212,19 +261,21 @@ function bill(i){
  }
  if(a==='Εκδόθηκε'||a.startsWith('Ενημέρωση')){
  try{x.amount=money(f.amount)}catch{return warn('Έλεγξε το ποσό.')}
- x.due=f.due;if(a==='Εκδόθηκε')x.state='issued'
+ if(f.expected!==expected(x,k))x.expected=f.expected;x.issuedOn=f.issuedOn;x.manualDue=true;x.due=f.due;if(a==='Εκδόθηκε')x.state='issued'
  }else if(a.startsWith('Μεταφορά')){
  let target=shiftMonth(k,1)
  if(bucket(target,kind).some(y=>y.origin===x.id))return warn('Έχει ήδη μεταφερθεί.')
  bucket(target,kind).push({...x,id:uid(),origin:x.id,label:x.label+' ('+k+')'})
  x.state='moved';x.target=target
- }else if(a.startsWith('Έχει'))x.done=true
- else if(a.startsWith('Προπληρωμένο'))items.forEach(j=>j.x.state='pre')
- else {x.done=false;x.state=a==='Δεν προέκυψε'?'skip':''}
+ }else if(a.startsWith('Έχει')||a.startsWith('Ημερομηνία')){x.paidOn=f.paidOn;if(x.state!=='pre')x.done=true}
+ else if(a.startsWith('Προπληρωμένο'))items.forEach(j=>{j.x.state='pre';j.x.done=false;j.x.paidOn=f.paidOn})
+ else {x.done=false;x.paidOn='';x.state=a==='Δεν προέκυψε'?'skip':''}
  },'Συνέχεια')
  let el=d.querySelector('select')
  el.onchange=()=>{
  let a=el.value
+ $('#paidEdit').hidden=!/^(Προπληρωμένο|Έχει|Ημερομηνία)/.test(a)
+ if(a==='Εκδόθηκε'&&!d.querySelector('[name=issuedOn]').value)d.querySelector('[name=issuedOn]').value=localToday()
  $('#billEdit').hidden=!/^(Εκδόθηκε|Ενημέρωση)/.test(a)
  if($('#more'))$('#more').hidden=!/^(Πληρωμή|Προπληρωμένο)/.test(a)
  $('#hint').textContent=/^(Πληρωμή|Είσπραξη)/.test(a)?'Επιβεβαίωσε ποσό, λογαριασμό και ημερομηνία στην επόμενη οθόνη.':'Δεν δημιουργείται κίνηση.'
@@ -256,6 +307,7 @@ function importPlan(raw){
  d.onchange=e=>selected[e.target.dataset.i]=e.target.checked
 }
 function bindNew(){
+ $('#dateFile')?.addEventListener('change',async e=>{try{dateImport(JSON.parse(await e.target.files[0].text()))}catch{alert('Επίλεξε αρχείο ημερομηνιών FNCS.')}e.target.value=''})
  qsa('[data-bill]').forEach(b=>b.onclick=()=>bill(entries().find(i=>i.k===b.dataset.k&&String(i.x.id)===b.dataset.bill)))
  $('#reconcile')?.addEventListener('click',reconcile)
  $('#monthBudget')?.addEventListener('click',()=>popup('Budget · '+monthLabel(),field('Ποσό μόνο για αυτόν τον μήνα','amount','text',budgetNow(),false)+'<p class="small">Κενό για επαναφορά στο γενικό budget.</p>',f=>{
@@ -283,8 +335,8 @@ function formHead(t){return '<div class="row" style="margin-bottom:12px"><button
 function expense(){let e=edit?db.tx.find(x=>x.id===edit):null,cats=Object.keys(db.settings.categories),cat=e?.category||cats[0],subs=db.settings.categories[cat]||[],sub=e?.subcategory||subs[0][0],type=e?.type||subs[0][1];return formHead(e?'Επεξεργασία εξόδου':'Νέο έξοδο')+'<form id="expenseForm">'+fieldPair(field('Ποσό','amount','text',e?.amount||''),field('Ημερομηνία','date','date',e?.date||localToday()))+select('Λογαριασμός','account',db.settings.accounts,e?.account||db.settings.accounts[0])+select('Κατηγορία','category',cats,cat)+select('Υποκατηγορία','subcategory',subs.map(x=>x[0]),sub)+field('Payee (προαιρετικό)','payee','text',e?.payee||'',false,'list="payees" autocomplete="off"')+'<datalist id="payees">'+db.settings.payees.map(p=>'<option value="'+esc(p)+'"></option>').join('')+'</datalist>'+select('Type','type',['NEED','BOYS','WANT'],type)+'<div class="field"><label>Σημείωση</label><textarea name="note">'+esc(e?.note||'')+'</textarea></div><button class="primary" type="submit">Αποθήκευση</button>'+(e?'<button class="danger" id="deleteBtn" type="button">Διαγραφή</button>':'')+'</form>'}
 function incomeForm(){let e=edit?db.tx.find(x=>x.id===edit):null;return formHead(e?'Επεξεργασία εσόδου':'Έσοδο')+'<form id="incomeForm">'+fieldPair(field('Ποσό','amount','text',e?.amount||''),field('Ημερομηνία','date','date',e?.date||localToday()))+select('Λογαριασμός','account',db.settings.accounts,e?.account||db.settings.accounts[0])+select('Κατηγορία','incomeCategory',db.settings.income,e?.incomeCategory||db.settings.income[0])+'<div class="field"><label>Σημείωση</label><textarea name="note">'+esc(e?.note||'')+'</textarea></div><button class="primary">Αποθήκευση</button>'+(e?'<button class="danger" id="deleteBtn" type="button">Διαγραφή</button>':'')+'</form>'}
 function transferForm(){let e=edit?db.tx.find(x=>x.id===edit):null;return formHead(e?'Επεξεργασία μεταφοράς':'Μεταφορά')+'<form id="transferForm">'+fieldPair(field('Ποσό','amount','text',e?.amount||''),field('Ημερομηνία','date','date',e?.date||localToday()))+select('Από','from',db.settings.accounts,e?.from||db.settings.accounts[0])+select('Προς','to',db.settings.accounts,e?.to||'Savings')+'<button class="primary">Αποθήκευση</button>'+(e?'<button class="danger" id="deleteBtn" type="button">Διαγραφή</button>':'')+'</form>'}
-function settings(){return '<section class="card"><b>Budget</b><div class="field" style="margin-top:12px"><input id="budget" inputmode="decimal" value="'+db.settings.budget+'"></div></section><section class="card"><div class="row"><b>Αρχικά υπόλοιπα Accounts</b><span class="small">από 1/1/27</span></div>'+db.settings.accounts.map(a=>'<div class="field" style="margin-top:10px"><label>'+esc(a)+'</label><input class="opening-balance" data-account="'+esc(a)+'" inputmode="decimal" value="'+esc(db.settings.openingBalances[a]||0)+'"></div>').join('')+'</section><section class="card"><button class="secondary" id="reconcile">Διόρθωση υπολοίπων</button><label class="secondary" style="display:block;text-align:center">Εισαγωγή πλάνου<input hidden type="file" id="planFile"></label></section><section class="card"><b>Backup & Export</b><p class="small">Κρυπτογραφημένα δεδομένα · '+(new Blob([localStorage.getItem(VAULT_KEY)||'']).size/1024).toFixed(1)+' KB · '+db.tx.length+' κινήσεις</p><div class="small">Το CSV δεν είναι κρυπτογραφημένο. Για επαναφορά κράτησε το Backup JSON και το PIN.</div><button class="secondary" id="csv">Export CSV</button><button class="secondary" id="backup">Backup JSON</button><button class="secondary" id="restore">Restore JSON</button></section><section class="card"><b>PIN</b><button class="secondary" id="changePin">Αλλαγή PIN</button></section>'}
-function render(){if(!db||!unlocked)return lock();let content=view==='home'?home():view==='transactions'?transactions():view==='plan'?plan():view==='reports'?reports():view==='settings'?settings():view==='expense'?expense():view==='income'?incomeForm():transferForm();$('#app').innerHTML='<main class="shell"><div class="top"><div class="brand">FNCS</div><div class="small" style="margin-left:8px">v0.5</div><button class="ghost" id="lock">🔒</button></div>'+content+'</main>'+(['home','transactions','plan','reports','settings'].includes(view)?nav():'')+(view==='home'?'<button class="fab expense-action" id="expenseBtn">+ Έξοδο</button>':'');bind();bindNew()}
+function settings(){return '<section class="card"><b>Budget</b><div class="field" style="margin-top:12px"><input id="budget" inputmode="decimal" value="'+db.settings.budget+'"></div></section><section class="card"><div class="row"><b>Αρχικά υπόλοιπα Accounts</b><span class="small">από 1/1/27</span></div>'+db.settings.accounts.map(a=>'<div class="field" style="margin-top:10px"><label>'+esc(a)+'</label><input class="opening-balance" data-account="'+esc(a)+'" inputmode="decimal" value="'+esc(db.settings.openingBalances[a]||0)+'"></div>').join('')+'</section><section class="card"><button class="secondary" id="reconcile">Διόρθωση υπολοίπων</button><label class="secondary" style="display:block;text-align:center">Εισαγωγή ημερομηνιών<input hidden type="file" id="dateFile"></label><label class="secondary" style="display:block;text-align:center">Εισαγωγή πλάνου<input hidden type="file" id="planFile"></label></section><section class="card"><b>Backup & Export</b><p class="small">Κρυπτογραφημένα δεδομένα · '+(new Blob([localStorage.getItem(VAULT_KEY)||'']).size/1024).toFixed(1)+' KB · '+db.tx.length+' κινήσεις</p><div class="small">Το CSV δεν είναι κρυπτογραφημένο. Για επαναφορά κράτησε το Backup JSON και το PIN.</div><button class="secondary" id="csv">Export CSV</button><button class="secondary" id="backup">Backup JSON</button><button class="secondary" id="restore">Restore JSON</button></section><section class="card"><b>PIN</b><button class="secondary" id="changePin">Αλλαγή PIN</button></section>'}
+function render(){if(!db||!unlocked)return lock();let content=view==='home'?home():view==='transactions'?transactions():view==='plan'?plan():view==='reports'?reports():view==='settings'?settings():view==='expense'?expense():view==='income'?incomeForm():transferForm();$('#app').innerHTML='<main class="shell"><div class="top"><div class="brand">FNCS</div><div class="small" style="margin-left:8px">v0.5.1</div><button class="ghost" id="lock">🔒</button></div>'+content+'</main>'+(['home','transactions','plan','reports','settings'].includes(view)?nav():'')+(view==='home'?'<button class="fab expense-action" id="expenseBtn">+ Έξοδο</button>':'');bind();bindNew()}
 function lock(){let exists=!!localStorage.getItem(VAULT_KEY);$('#app').innerHTML='<div class="lock"><div class="lockbox"><div class="brand">FNCS</div><p class="small">'+(exists?'Βάλε PIN':'Πρώτη χρήση')+'</p>'+(exists?'':'<div class="notice">Διάλεξε ένα 4ψήφιο PIN. Το FNCS θα κρυπτογραφήσει τα δεδομένα αυτής της συσκευής.</div>')+'<div class="field" style="margin-top:12px"><input id="pin" maxlength="4" inputmode="numeric" type="password" class="amount" placeholder="••••"></div><button class="primary" id="pinBtn">'+(exists?'Άνοιγμα':'Δημιουργία')+'</button></div></div>';$('#pinBtn').onclick=async()=>{let p=$('#pin').value;if(!/^[0-9]{4}$/.test(p))return alert('Το PIN πρέπει να έχει 4 ψηφία.');$('#pinBtn').disabled=true;if(!exists){await createVault(p);unlocked=true;render()}else if(await unlockVault(p)){unlocked=true;render()}else{$('#pinBtn').disabled=false;alert('Λάθος PIN.')}}}function go(v){view=v;edit=null;render()}function localToday(){let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}function parse(v){return Number(String(v).replace(',','.'))||0}
 function bind(){qsa('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav));$('#prev')?.addEventListener('click',()=>{month=new Date(month.getFullYear(),month.getMonth()-1,1);render()});$('#next')?.addEventListener('click',()=>{month=new Date(month.getFullYear(),month.getMonth()+1,1);render()});$('#expenseBtn')?.addEventListener('click',()=>go('expense'));$('#incomeBtn')?.addEventListener('click',()=>go('income'));$('#transferBtn')?.addEventListener('click',()=>go('transfer'));$('#lock')?.addEventListener('click',()=>{unlocked=false;render()});qsa('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render()});$('#searchBox')?.addEventListener('change',e=>{search=e.target.value;render()});qsa('[data-edit]').forEach(e=>e.onclick=()=>{let t=db.tx.find(x=>x.id===e.dataset.edit);edit=t.id;view=t.kind==='expense'?'expense':t.kind==='income'?'income':'transfer';render()});$('select[name="category"]')?.addEventListener('change',e=>{let arr=db.settings.categories[e.target.value],s=$('select[name="subcategory"]');s.innerHTML=arr.map(x=>'<option>'+esc(x[0])+'</option>').join('');$('select[name="type"]').value=arr[0][1]});$('#expenseForm')?.addEventListener('submit',e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target)),tx={id:edit||uid(),kind:'expense',amount:parse(f.amount),date:f.date,account:f.account,category:f.category,subcategory:f.subcategory,payee:canonicalPayee(f.payee),type:f.type,note:f.note};linkPayment(e.target,tx);upsert(tx);save().then(()=>go('home'))});$('#incomeForm')?.addEventListener('submit',e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));let tx={id:edit||uid(),kind:'income',amount:parse(f.amount),date:f.date,account:f.account,incomeCategory:f.incomeCategory,note:f.note};linkPayment(e.target,tx);upsert(tx);save().then(()=>go('home'))});$('#transferForm')?.addEventListener('submit',e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));upsert({id:edit||uid(),kind:'transfer',amount:parse(f.amount),date:f.date,from:f.from,to:f.to});save().then(()=>go('home'))});$('#deleteBtn')?.addEventListener('click',()=>{if(confirm('Να διαγραφεί;')){for(let {x} of entries())if(x.txId===edit){x.done=false;x.state='';delete x.txId}db.tx=db.tx.filter(x=>x.id!==edit);save().then(()=>go('transactions'))}});$('#budget')?.addEventListener('change',e=>{db.settings.budget=parse(e.target.value);save()});qsa('.opening-balance').forEach(el=>el.addEventListener('change',e=>{db.settings.openingBalances[e.target.dataset.account]=parse(e.target.value);save()}));$('#addPlanExpense')?.addEventListener('click',()=>addPlan('expense'));$('#addPlanIncome')?.addEventListener('click',()=>addPlan('income'));$('#csv')?.addEventListener('click',csvOptions);$('#backup')?.addEventListener('click',backup);$('#restore')?.addEventListener('click',()=>$('#importFile').click());$('#changePin')?.addEventListener('click',()=>{let p=prompt('Νέο 4ψήφιο PIN');if(/^\d{4}$/.test(p)){changeVaultPin(p).then(()=>alert('Το PIN άλλαξε και το vault κρυπτογραφήθηκε ξανά.'))}})}
 function upsert(t){for(let {x,k} of entries())if(x.txId===t.id)x.state=k>t.date.slice(0,7)?'pre':'paid';let i=db.tx.findIndex(x=>x.id===t.id);if(i>=0)db.tx[i]=t;else db.tx.push(t)}function dl(name,text,type){let a=document.createElement('a'),b=new Blob([text],{type});a.href=URL.createObjectURL(b);a.download=name;a.click()}function csvOptions(){
